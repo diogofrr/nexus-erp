@@ -1,0 +1,1 @@
+var t=[{path:``,loadComponent:()=>import(`./chunk-Ui_dq_w2.js`).then(o=>o.GroupsPage),data:{title:`Encontros`}}];export{t as ROUTES};

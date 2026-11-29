@@ -1,0 +1,1 @@
+var o=[{path:``,loadComponent:()=>import(`./chunk-D6p4BZT9.js`).then(t=>t.PlanPage),data:{title:`Meu plano`}}];export{o as ROUTES};
