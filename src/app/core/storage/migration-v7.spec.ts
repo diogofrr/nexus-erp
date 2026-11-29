@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { generateSeed } from '../seed/seed';
 import { CrossTabBus, FakeStorage } from '../testing/test-helpers';
-import { MIGRATION_V6_TO_V7, Migration, V7_TEAM_GROUPS } from './migrations';
+import { MIGRATION_V6_TO_V7, MIGRATION_V7_TO_V8, Migration, V7_TEAM_GROUPS } from './migrations';
 import { StorageService } from './storage.service';
 import { CROSS_TAB_SUBSCRIBE, LOCAL_STORAGE_BACKEND, SESSION_STORAGE_BACKEND } from './storage-tokens';
 
@@ -140,7 +140,31 @@ describe('migração v6 para v7: a terapia em grupo é conduzida pelos 7 psicól
     expect(leaderOf(activities[0])['name']).toBe('Jessica Rosa');
   });
 
-  it('dados guardados na v6 sobem para a v7 na inicialização', () => {
+  it('v8: dados marcados como v7 mas com a correção desfeita (nomes antigos de volta) são corrigidos de novo', () => {
+    const store = new Map<string, unknown>([['activities', oldActivities()]]);
+    const writes: string[] = [];
+    MIGRATION_V7_TO_V8.run(context(store, writes));
+    const therapy = rowsOf(store, 'activities').filter((a) => a['kind'] === 'group_therapy');
+    expect(therapy.map((a) => leaderOf(a)['name'])).toEqual([
+      'Jessica Rosa',
+      'Marina Gomes',
+      'Isabelle Ramos',
+      'Gustavo Medeiros',
+      'Isabelle Ramos',
+      'João Eduardo',
+      'Maria José',
+      'Luzia Luzdalma',
+    ]);
+    expect(therapy.every((a) => a['character'] === 'psychotherapy')).toBe(true);
+    // Na semente atual não muda nada, e rodar de novo também não.
+    const seed = generateSeed('2026-11-04').collections as unknown as Record<string, unknown>;
+    const again: string[] = [];
+    MIGRATION_V7_TO_V8.run(context(new Map<string, unknown>(Object.entries(seed)), again));
+    MIGRATION_V7_TO_V8.run(context(store, again));
+    expect(again).toEqual([]);
+  });
+
+  it('dados guardados na v6 sobem para a v8 na inicialização', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: LOCAL_STORAGE_BACKEND, useValue: new FakeStorage() },
@@ -152,7 +176,7 @@ describe('migração v6 para v7: a terapia em grupo é conduzida pelos 7 psicól
     service.writeLocal('schema-version', '6');
     service.writeLocal('activities', oldActivities());
     expect(service.ensureSchema()).toBe(true);
-    expect(service.storedSchemaVersion()).toBe('7');
+    expect(service.storedSchemaVersion()).toBe('8');
     const therapy = service.readLocal<Row[]>('activities', []).filter((a) => a['kind'] === 'group_therapy');
     expect(therapy.map((a) => leaderOf(a)['name'])).toEqual([
       'Jessica Rosa',

@@ -8,7 +8,7 @@
 import { addDays } from '../clock/date-utils';
 
 /** Versão atual do esquema dos dados (também gravada nas exportações JSON). */
-export const SCHEMA_VERSION = '7';
+export const SCHEMA_VERSION = '8';
 
 /** Acesso restrito que uma migração recebe para ler e reescrever coleções. */
 export interface MigrationContext {
@@ -592,6 +592,31 @@ export const MIGRATION_V6_TO_V7: Migration = {
   },
 };
 
+/**
+ * v7 para v8: as migrações v5, v6 e v7 podiam ser DESFEITAS no mesmo acesso em que rodavam. Os repositórios liam o
+ * navegador antes da migração e ficavam com os dados antigos na memória; a primeira gravação na coleção (abrir Encontros,
+ * por exemplo) regravava o antigo por cima, com a versão já marcada como nova. O `Database` agora relê tudo depois de
+ * migrar (`ensureSeeded`); esta migração reaplica as três (todas podem rodar de novo sem mudar o que já está certo) e
+ * deixa toda terapia em grupo como psicoterapia, como na semente (dado antigo trazia turma como "orientação").
+ */
+export const MIGRATION_V7_TO_V8: Migration = {
+  from: '7',
+  to: '8',
+  description: 'Reaplica as correções da v5 à v7 onde elas foram desfeitas; terapia em grupo é sempre psicoterapia.',
+  run(ctx) {
+    MIGRATION_V4_TO_V5.run(ctx);
+    MIGRATION_V5_TO_V6.run(ctx);
+    MIGRATION_V6_TO_V7.run(ctx);
+    const activities = rows(ctx, 'activities');
+    if (activities) {
+      const next = activities.map((a) => (a['kind'] === 'group_therapy' ? withFields(a, { character: 'psychotherapy' }) : a));
+      if (!sameRows(activities, next)) {
+        ctx.write('activities', next);
+      }
+    }
+  },
+};
+
 /** Cadeia de migrações. */
 export const MIGRATIONS: readonly Migration[] = [
   MIGRATION_V1_TO_V2,
@@ -600,6 +625,7 @@ export const MIGRATIONS: readonly Migration[] = [
   MIGRATION_V4_TO_V5,
   MIGRATION_V5_TO_V6,
   MIGRATION_V6_TO_V7,
+  MIGRATION_V7_TO_V8,
 ];
 
 export type MigrationPlan =

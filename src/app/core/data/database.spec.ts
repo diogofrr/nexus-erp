@@ -19,6 +19,37 @@ describe('Database: seed, reset e primeira visita', () => {
     expect(COLLECTION_NAMES).toHaveLength(58);
   });
 
+  it('depois de uma migração a memória mostra os dados migrados, e gravar depois não desfaz a migração', () => {
+    const local = new FakeStorage();
+    local.setItem('nexus-erp:schema-version', '"6"');
+    local.setItem('nexus-erp:caregivers', JSON.stringify([{ id: 'cg_0001', fullName: 'Ana Paula Ferraz' }]));
+    local.setItem(
+      'nexus-erp:activities',
+      JSON.stringify([
+        {
+          id: 'act_0001',
+          kind: 'group_therapy',
+          title: 'Terapia em grupo',
+          character: 'guidance',
+          leaders: [{ type: 'psychologist', id: 'psy_0001', name: 'Dr. Rafael Moreira' }],
+          meetings: [],
+          status: 'full',
+        },
+      ]),
+    );
+    const { db } = configureCoreTest({ local });
+    // O repositório lê o navegador ao nascer, antes da migração.
+    expect(db.activities.list()[0].leaders[0].name).toBe('Dr. Rafael Moreira');
+    expect(db.ensureSeeded()).toBe(false);
+    expect(db.activities.list()[0].leaders[0].name).toBe('Jessica Rosa');
+    expect(db.activities.list()[0].character).toBe('psychotherapy');
+    // Uma gravação na mesma coleção, no mesmo acesso, mantém o que a migração corrigiu.
+    db.activities.update('act_0001', { status: 'open' });
+    const stored = JSON.parse(local.getItem('nexus-erp:activities') ?? '[]') as { leaders: { name: string }[]; status: string }[];
+    expect(stored[0].leaders[0].name).toBe('Jessica Rosa');
+    expect(stored[0].status).toBe('open');
+  });
+
   it('ensureSeeded gera o seed só na primeira visita', () => {
     const { db, local } = configureCoreTest();
     expect(db.demoState()).toBeNull();
@@ -28,7 +59,7 @@ describe('Database: seed, reset e primeira visita', () => {
       seedName: 'nexus-seed-1',
       seededForToday: '2026-11-04',
     });
-    expect(local.data.get('nexus-erp:schema-version')).toBe('"7"');
+    expect(local.data.get('nexus-erp:schema-version')).toBe('"8"');
     expect(db.ensureSeeded()).toBe(false);
   });
 
@@ -122,7 +153,7 @@ describe('Database: exportar e importar JSON (AC-M15-02, 03)', () => {
     const { db } = configureCoreTest({ seed: true });
     const envelope = db.buildExport();
     expect(envelope.app).toBe(EXPORT_APP_ID);
-    expect(envelope.schemaVersion).toBe('7');
+    expect(envelope.schemaVersion).toBe('8');
     expect(envelope.clock.demoToday).toBe('2026-11-04');
     expect(Object.keys(envelope.collections)).toHaveLength(COLLECTION_NAMES.length);
     expect(envelope.collections.caregivers).toHaveLength(340);

@@ -168,7 +168,13 @@ export class Database {
 
   /** Garante esquema e dados. Na primeira visita, gera o seed. Devolve `true` se gerou. */
   ensureSeeded(): boolean {
+    const before = this.storage.storedSchemaVersion();
     this.storage.ensureSchema();
+    // Os repositórios leem o navegador ao nascer, ANTES das migrações. Depois de migrar é preciso reler tudo: sem isso a
+    // memória fica com os dados antigos e a primeira gravação os regrava por cima do que a migração corrigiu.
+    if (before !== null && this.storage.storedSchemaVersion() !== before) {
+      this.onExternalChange('*');
+    }
     if (this.demoStateSignal() === null && this.caregivers.size() === 0) {
       this.seed();
       return true;

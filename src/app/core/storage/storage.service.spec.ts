@@ -192,8 +192,8 @@ describe('Versão de esquema e migrações', () => {
       reason: 'newer_than_app',
     });
     expect(planMigrations('0', '3', steps)).toEqual({ kind: 'unsupported', reason: 'no_path' });
-    expect(MIGRATIONS.map((m) => `${m.from}>${m.to}`)).toEqual(['1>2', '2>3', '3>4', '4>5', '5>6', '6>7']);
-    expect(SCHEMA_VERSION).toBe('7');
+    expect(MIGRATIONS.map((m) => `${m.from}>${m.to}`)).toEqual(['1>2', '2>3', '3>4', '4>5', '5>6', '6>7', '7>8']);
+    expect(SCHEMA_VERSION).toBe('8');
     expect(compareVersions('1.2', '1.10')).toBeLessThan(0);
     expect(compareVersions('2', '1.9')).toBeGreaterThan(0);
   });
@@ -296,7 +296,7 @@ describe('migração v2 para v3 (sem roda de conversa)', () => {
       { id: 'e2', activityId: 'a2' },
     ]);
     expect(service.ensureSchema()).toBe(true);
-    expect(service.storedSchemaVersion()).toBe('7');
+    expect(service.storedSchemaVersion()).toBe('8');
     expect(service.readLocal<{ id: string }[]>('activities', []).map((a) => a.id)).toEqual(['a2']);
     expect(service.readLocal<{ id: string }[]>('activityEnrollments', []).map((e) => e.id)).toEqual(['e2']);
   });
@@ -313,10 +313,10 @@ describe('migração v2 para v3 (sem roda de conversa)', () => {
       { id: 'e2', activityId: 'a2' },
     ]);
     expect(service.ensureSchema()).toBe(true);
-    expect(service.storedSchemaVersion()).toBe('7');
+    expect(service.storedSchemaVersion()).toBe('8');
     expect(service.readLocal<{ id: string; kind: string }[]>('activities', [])).toEqual([
       // A v5 dá o título fixo à terapia em grupo (ela não tem tema).
-      { id: 'a1', kind: 'group_therapy', minPlan: 'cuida', requiresEligibility: false, title: 'Terapia em grupo' },
+      { id: 'a1', kind: 'group_therapy', minPlan: 'cuida', requiresEligibility: false, title: 'Terapia em grupo', character: 'psychotherapy' },
     ]);
     expect(service.readLocal<{ id: string }[]>('activityEnrollments', []).map((e) => e.id)).toEqual(['e1']);
   });
@@ -390,7 +390,7 @@ describe('migração v3 para v4 (valor próprio de cada capacitação)', () => {
       { id: 'g1', kind: 'group_therapy', meetings: meetings(2) },
     ]);
     expect(service.ensureSchema()).toBe(true);
-    expect(service.storedSchemaVersion()).toBe('7');
+    expect(service.storedSchemaVersion()).toBe('8');
     expect(service.readLocal<{ id: string; priceCents?: number }[]>('activities', []).map((a) => [a.id, a.priceCents])).toEqual([
       ['t1', 8000],
       ['g1', undefined],

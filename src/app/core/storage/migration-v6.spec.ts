@@ -175,7 +175,7 @@ describe('migração v5 para v6: a equipe de psicologia são os 7 integrantes do
     service.writeLocal('schema-version', '5');
     Object.entries(oldData()).forEach(([name, value]) => service.writeLocal(name, value));
     expect(service.ensureSchema()).toBe(true);
-    expect(service.storedSchemaVersion()).toBe('7');
+    expect(service.storedSchemaVersion()).toBe('8');
     expect(service.readLocal<Row[]>('psychologists', []).map((p) => p['displayName'])).toEqual(TEAM_NAMES);
   });
 });
