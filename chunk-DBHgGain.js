@@ -1,1 +1,0 @@
-import{Wo as ur,an as M,pt as H}from"./chunk-DNVRGzut.js";var a=new H(`HARD_NAVIGATE`,{providedIn:`root`,factory:()=>{let o=M(ur);return r=>{let t=o.defaultView;t&&t.location.assign(new URL(r.replace(/^\//,``),o.baseURI).toString())}}});export{a as t};

@@ -1,0 +1,1 @@
+var t=[{path:``,loadComponent:()=>import(`./chunk-Cmd8jiG2.js`).then(o=>o.TodayPage),data:{title:`Hoje`}}];export{t as ROUTES};

@@ -1,0 +1,1 @@
+var t=[{path:``,loadComponent:()=>import(`./chunk-Dj0Qw_C7.js`).then(o=>o.GroupsPage),data:{title:`Encontros`}}];export{t as ROUTES};
