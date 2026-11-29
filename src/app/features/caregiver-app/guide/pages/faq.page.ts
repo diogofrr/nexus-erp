@@ -110,6 +110,7 @@ import { FAQ_TOPICS, visibleFaq } from '../state/guide-content';
     } @empty {
       <app-cg-empty illustration="empty" title="Nenhuma pergunta encontrada" text="Tente outra palavra ou fale com a gente.">
         <a class="btn btn--primary" routerLink="/cuidador/mais/ajuda">Falar com a Nexus</a>
+        <a class="btn" routerLink="/cuidador/ajuda-agora/assistente" data-role="ask-assistant">Perguntar ao assistente</a>
       </app-cg-empty>
     }
 

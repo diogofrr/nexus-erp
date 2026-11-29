@@ -57,6 +57,7 @@ import { AgendaEntry } from '../state/agenda-entry';
     } @else if (entry().forYou) {
       <app-cg-row
         [title]="entry().time + ' ' + entry().title"
+        [description]="entry().support ?? undefined"
         [icon]="entry().icon"
         [link]="entry().link ?? '/cuidador/cuidar-de-mim/atendimento'"
         [linkQuery]="entry().linkQuery"

@@ -17,6 +17,38 @@ const WEEKDAYS_LONG: readonly string[] = [
   'sábado',
 ];
 
+const MONTHS_LONG: readonly string[] = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+];
+const MONTHS_SHORT: readonly string[] = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** "qui" (o dia da semana curto). */
+export function weekdayShort(date: ISODate): string {
+  return WEEKDAYS_SHORT[weekday(date)] ?? '';
+}
+
+/** "nov" (o mês curto). */
+export function monthShort(date: ISODate): string {
+  return MONTHS_SHORT[Number(date.slice(5, 7)) - 1] ?? '';
+}
+
+/** "quinta-feira, 27 de novembro": a data por extenso, para a legenda dos horários e o resumo da conversa. */
+export function formatDayFull(date: ISODate): string {
+  const month = MONTHS_LONG[Number(date.slice(5, 7)) - 1] ?? '';
+  return `${WEEKDAYS_LONG[weekday(date)] ?? ''}, ${Number(date.slice(8, 10))} de ${month}`;
+}
+
 /** `06/11` (dia e mês) de uma data ISO. */
 export function dayMonth(date: ISODate): string {
   const [, month, day] = date.split('-');

@@ -229,6 +229,15 @@ export const FAQ_TOPICS: readonly FaqTopic[] = [
         answer: ['O plano Livre não tem custo. Em Meu plano você vê o seu plano e tudo o que ele inclui.'],
         link: { label: 'Abrir Meu plano', path: '/cuidador/mais/plano' },
       },
+      {
+        // Rodada de 27/11/2026, ponto 10: vale para todos os planos (sem `requires`).
+        id: 'assistant',
+        question: 'O que é o Assistente de ajuda?',
+        answer: [
+          'É um assistente automático que responde a dúvidas simples sobre o aplicativo e sobre a rotina de cuidado. Ele não substitui a equipe da Nexus nem um atendimento de saúde.',
+        ],
+        link: { label: 'Abrir o assistente', path: '/cuidador/ajuda-agora/assistente' },
+      },
     ],
   },
   {

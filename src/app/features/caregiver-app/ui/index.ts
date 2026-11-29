@@ -34,6 +34,7 @@ export * from './cg-row.component';
 export * from './cg-seal.component';
 export * from './cg-section.component';
 export * from './cg-sheet.component';
+export * from './cg-steps.component';
 export * from './cg-switch.component';
 export * from './cg-text-size.component';
 export * from './cg-trend.component';

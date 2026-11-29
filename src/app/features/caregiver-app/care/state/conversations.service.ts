@@ -7,11 +7,23 @@ import { CareSession, ID, ISODate, PsychologistProfile, Room, SessionModality } 
 import { isRoomBookable } from '@core/rules/rooms';
 import { NAME_MAX_CHARS, isTooLong, tooLongText } from '@core/rules/text-limits';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
+import { failureText } from '../../state/copy-feedback';
 import { formatDayShort, relativeDateTime } from '../../state/day-format';
-import { psychologistRole, shortName } from '../../state/people-format';
+import { psychologistRole } from '../../state/people-format';
 import { FORMAT_LABEL } from '../../state/format-labels';
 import { includedSentence, quotaSentence } from '@core/rules/plan-quotas';
-import { KIND_LABEL, KIND_TO_DEFINE, KindChoice, QUOTA_USED_UP, SLOT_TAKEN, kindFromChoice, statusText } from './care-labels';
+import { DayChip, PersonGroup, dayChip, groupByPerson } from './booking-view';
+import {
+  ADDRESS_REQUIRED,
+  KIND_LABEL,
+  KIND_REQUIRED,
+  KIND_TO_DEFINE,
+  KindChoice,
+  QUOTA_USED_UP,
+  SLOT_TAKEN,
+  kindFromChoice,
+  statusText,
+} from './care-labels';
 
 /** Quantos dias à frente a pessoa vê horários (UX B4: "próximos 14 dias"). */
 export const WINDOW_DAYS = 14;
@@ -25,9 +37,8 @@ export interface Conversation {
   /** "qui, 06/11". */
   dayText: string;
   time: string;
+  /** O nome COMPLETO de quem atende ("João Eduardo", "Maria José"): nunca só o primeiro nome (AC-R27-03). */
   psychologistName: string;
-  /** "Isabelle". */
-  psychologistShort: string;
   psychologistRole: string;
   crp: string;
   format: SessionModality;
@@ -46,19 +57,30 @@ export interface Conversation {
 export interface SlotOption {
   slotId: ID;
   psychologistId: ID;
+  /** O nome COMPLETO de quem atende (AC-R27-03 e 35). */
   psychologistName: string;
-  psychologistShort: string;
   date: ISODate;
   time: string;
-  /** "14:00 com Isabelle". */
+  /** "14:00, com Isabelle Ramos": o nome acessível da ficha do horário. */
   label: string;
 }
 
+/** Um dia com horário aberto: a ficha da faixa de dias e os horários dele, por pessoa e por período (UX C.4). */
 export interface DayGroup {
   date: ISODate;
   /** "qui, 06/11". */
   label: string;
+  /** A ficha do dia ("qui", "27", "nov") e o nome acessível com a quantidade de horários. */
+  chip: DayChip;
   slots: SlotOption[];
+  /** Um cartão por pessoa, em ordem alfabética, com os horários em manhã, tarde e noite. */
+  people: PersonGroup<SlotOption>[];
+}
+
+/** Uma opção do filtro "Com quem": só o nome (o filtro não é vitrine). */
+export interface PersonOption {
+  id: ID;
+  name: string;
 }
 
 /** O valor da conversa como a folha de resumo mostra (docs/20): incluída na cota do mês ou avulsa. */
@@ -87,33 +109,36 @@ export interface BookRequest {
 export type ConversationResult =
   { ok: true; session: CareSession } | { ok: false; error: string; field: string };
 
+const CONVERSATION_NOT_FOUND = 'Esta conversa não foi encontrada. Atualize a tela e tente novamente.';
+
 /** A frase do erro, na voz do aplicativo (sem dizer por que um horário não vale: RN-ATD-12). */
 export function bookingErrorText(errors: readonly BookingFieldError[]): { field: string; error: string } {
   const first = errors[0];
   if (!first) {
-    return { field: 'session', error: 'Não foi possível marcar a conversa. Tente de novo; se continuar, fale com a gente.' };
+    return { field: 'session', error: failureText('marcar a conversa') };
   }
   switch (first.field) {
     case 'slot':
       return first.message.includes('acabou de ser reservada')
         ? { field: 'slot', error: SLOT_TAKEN }
         : first.message.includes('já passou') || first.message.includes('ainda não passou')
-          ? { field: 'slot', error: 'Esse horário já passou. Escolha outro.' }
+          ? { field: 'slot', error: 'Este horário já passou. Escolha outro horário.' }
           : first.message.includes('diferente do atual')
             ? { field: 'slot', error: 'Escolha um horário diferente do atual.' }
-            : { field: 'slot', error: 'Esse horário não está disponível. Escolha outro.' };
+            : { field: 'slot', error: 'Este horário não está mais disponível. Escolha outro horário.' };
     case 'room':
-      return { field: 'room', error: 'Não há sala disponível nesse horário. Escolha outro formato ou fale com a gente.' };
+      return { field: 'room', error: 'Não há sala disponível neste horário. Escolha outro horário ou outro formato.' };
     case 'homeAddress':
-      return { field: 'homeAddress', error: 'Informe o endereço da conversa.' };
+      return { field: 'homeAddress', error: ADDRESS_REQUIRED };
     case 'kind':
-      return { field: 'kind', error: 'Escolha uma das opções para continuar.' };
+      return { field: 'kind', error: KIND_REQUIRED };
     case 'modality':
-      return { field: 'modality', error: 'Escolha como você prefere a conversa.' };
+      return { field: 'modality', error: 'Escolha o formato da conversa.' };
     case 'plan':
-      return { field: 'plan', error: 'O seu plano não inclui as conversas com o psicólogo. Veja o que ele inclui em Meu plano.' };
+      return { field: 'plan', error: 'O seu plano atual não inclui esta conversa. Consulte o que ele inclui em Meu plano.' };
     default:
-      return { field: first.field, error: first.message };
+      // Um campo que este mapa não conhece: a frase única de falha, nunca a mensagem crua do núcleo (AC-R27-161).
+      return { field: first.field, error: failureText('marcar a conversa') };
   }
 }
 
@@ -211,63 +236,69 @@ export class ConversationsService {
   }
 
   /**
-   * Horários abertos nos próximos 14 dias para o formato, agrupados por dia. Só psicólogos com registro ativo; no
-   * coworking só se existe sala reservável. Os horários de prioridade aparecem como os outros (sem etiqueta) para
-   * quem tem direito a eles, e não aparecem para quem não tem.
+   * Horários abertos nos próximos 14 dias para o formato, um grupo por dia (só os dias que têm horário), cada dia com os
+   * horários por pessoa e por período. Só psicólogos com registro ativo; no coworking só se existe sala reservável. Os
+   * horários de prioridade aparecem como os outros (sem etiqueta) para quem tem direito a eles, e não aparecem para quem
+   * não tem. Com `psychologistId` (o filtro "Com quem"), só os horários dessa pessoa (AC-R27-36).
    */
-  slotsFor(format: SessionModality | null): DayGroup[] {
-    const id = this.ctx.caregiverId();
-    if (!id || !format || (format === 'in_person_coworking' && !this.room())) {
-      return [];
-    }
+  slotsFor(format: SessionModality | null, psychologistId: ID | null = null): DayGroup[] {
     const today = this.ctx.today();
-    const last = addDays(today, WINDOW_DAYS);
-    const priority = this.booking.canSeePriority(id);
     const byDate = new Map<ISODate, SlotOption[]>();
-    this.booking.activePsychologists().forEach((psy: PsychologistProfile) => {
-      this.booking
-        .freeSlots(psy.id, priority)
-        .filter((slot) => slot.date <= last)
-        // No coworking só entram os horários em que há sala livre (duas conversas nunca caem na mesma sala).
-        .filter((slot) => format !== 'in_person_coworking' || this.roomForSlot(slot.id) !== null)
-        .forEach((slot) => {
-          const option: SlotOption = {
-            slotId: slot.id,
-            psychologistId: psy.id,
-            psychologistName: psy.displayName,
-            psychologistShort: shortName(psy.displayName),
-            date: slot.date,
-            time: slot.start,
-            label: `${slot.start} com ${shortName(psy.displayName)}`,
-          };
-          byDate.set(slot.date, [...(byDate.get(slot.date) ?? []), option]);
-        });
-    });
+    this.openSlots(format)
+      .filter((option) => !psychologistId || option.psychologistId === psychologistId)
+      .forEach((option) => byDate.set(option.date, [...(byDate.get(option.date) ?? []), option]));
     return [...byDate.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, slots]) => ({
         date,
         label: formatDayShort(date, today),
-        slots: slots.sort((a, b) => a.time.localeCompare(b.time) || a.psychologistName.localeCompare(b.psychologistName)),
+        chip: dayChip(date, today, slots.length),
+        slots: slots.sort((a, b) => a.time.localeCompare(b.time) || a.psychologistName.localeCompare(b.psychologistName, 'pt-BR')),
+        people: groupByPerson(slots),
       }));
+  }
+
+  /**
+   * Quem tem horário aberto na janela, no formato: as opções do filtro "Com quem", em ordem alfabética, pelo nome
+   * completo e sem tratamento (AC-R27-36). Só o nome: sem foto e sem descrição.
+   */
+  peopleFor(format: SessionModality | null): PersonOption[] {
+    const names = new Map<ID, string>();
+    this.openSlots(format).forEach((option) => names.set(option.psychologistId, option.psychologistName));
+    return [...names.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id));
   }
 
   /** Acha o horário de uma opção (a vaga pode ter sido tomada desde que a lista abriu). */
   optionOf(slotId: ID): SlotOption | null {
     const slot = this.db.availabilitySlots.get(slotId);
     const psy = slot ? this.db.psychologists.get(slot.psychologistId) : undefined;
-    if (!slot || !psy) {
-      return null;
+    return slot && psy ? this.toOption(slot.id, psy, slot.date, slot.start) : null;
+  }
+
+  /** Todos os horários abertos da janela para o formato, de todas as pessoas com registro ativo. */
+  private openSlots(format: SessionModality | null): SlotOption[] {
+    const id = this.ctx.caregiverId();
+    if (!id || !format || (format === 'in_person_coworking' && !this.room())) {
+      return [];
     }
-    return {
-      slotId: slot.id,
-      psychologistId: psy.id,
-      psychologistName: psy.displayName,
-      psychologistShort: shortName(psy.displayName),
-      date: slot.date,
-      time: slot.start,
-      label: `${slot.start} com ${shortName(psy.displayName)}`,
-    };
+    const last = addDays(this.ctx.today(), WINDOW_DAYS);
+    const priority = this.booking.canSeePriority(id);
+    return this.booking.activePsychologists().flatMap((psy: PsychologistProfile) =>
+      this.booking
+        .freeSlots(psy.id, priority)
+        .filter((slot) => slot.date <= last)
+        // No coworking só entram os horários em que há sala livre (duas conversas nunca caem na mesma sala).
+        .filter((slot) => format !== 'in_person_coworking' || this.roomForSlot(slot.id) !== null)
+        .map((slot) => this.toOption(slot.id, psy, slot.date, slot.start)),
+    );
+  }
+
+  /** O nome completo vem do núcleo (`psychologistFullName`): nunca "com João" nem "com Maria" (AC-R27-03). */
+  private toOption(slotId: ID, psy: PsychologistProfile, date: ISODate, time: string): SlotOption {
+    const name = this.booking.psychologistFullName(psy.id) || psy.displayName;
+    return { slotId, psychologistId: psy.id, psychologistName: name, date, time, label: `${time}, com ${name}` };
   }
 
   /** "Isabelle Ramos, da equipe de psicologia"; com CRP cadastrado, ele vem entre parênteses. */
@@ -291,7 +322,7 @@ export class ConversationsService {
     if (!result.ok) {
       return { ok: false, ...bookingErrorText(result.errors) };
     }
-    // "Não sei" grava orientação; o aplicativo guarda que a pessoa não escolheu, para mostrar "A definir na conversa" (CXC-007).
+    // "Ainda não sei" grava orientação; o aplicativo guarda que a pessoa não escolheu, para mostrar "A definir na conversa" (CXC-007).
     const session = request.kind === 'unsure' ? this.db.careSessions.update(result.value.id, { kindUndecided: true }) : result.value;
     return { ok: true, session };
   }
@@ -299,7 +330,7 @@ export class ConversationsService {
   /** Cancela a conversa da própria pessoa: com 24 horas ou mais libera o horário; com menos, vira falta. */
   cancel(conversation: Conversation): ConversationResult {
     if (!this.isMine({ id: conversation.id })) {
-      return { ok: false, field: 'session', error: 'Não encontramos esta conversa.' };
+      return { ok: false, field: 'session', error: CONVERSATION_NOT_FOUND };
     }
     const result = this.booking.cancel(conversation.id, 'user');
     return result.ok ? { ok: true, session: result.value } : { ok: false, ...bookingErrorText(result.errors) };
@@ -308,7 +339,7 @@ export class ConversationsService {
   /** Remarca: escolhe o horário novo e só então libera o antigo. */
   reschedule(conversation: Conversation, request: BookRequest): ConversationResult {
     if (!this.isMine({ id: conversation.id })) {
-      return { ok: false, field: 'session', error: 'Não encontramos esta conversa.' };
+      return { ok: false, field: 'session', error: CONVERSATION_NOT_FOUND };
     }
     if (isTooLong(request.address, NAME_MAX_CHARS)) {
       return { ok: false, field: 'homeAddress', error: tooLongText(NAME_MAX_CHARS) };
@@ -351,7 +382,7 @@ export class ConversationsService {
 
   private toConversation(session: CareSession, today: ISODate): Conversation {
     const psy = this.db.psychologists.get(session.psychologistId);
-    const name = psy?.displayName ?? 'Psicólogo da Nexus';
+    const name = this.booking.psychologistFullName(session.psychologistId) || 'Psicólogo da Nexus';
     const room = session.roomId ? this.db.rooms.get(session.roomId) : undefined;
     const started = this.booking.hasStarted(session);
     const open = session.status === 'scheduled' || session.status === 'confirmed';
@@ -363,7 +394,6 @@ export class ConversationsService {
       dayText: formatDayShort(date, today),
       time: timeOf(session.startAt),
       psychologistName: name,
-      psychologistShort: shortName(name),
       psychologistRole: psychologistRole(name),
       crp: psy?.crp ?? '',
       format: session.modality,

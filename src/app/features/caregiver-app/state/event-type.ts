@@ -11,7 +11,7 @@
  */
 import { compareDateTimes } from '../../../core/clock/date-utils';
 import { Activity, ActivityEnrollment, ID, ISODateTime } from '../../../core/models';
-import { activityName } from '../../../core/rules/activity-labels';
+import { activityName, activityScheduleLine } from '../../../core/rules/activity-labels';
 import { IconName } from '../../../shared/ui/display/icon.component';
 
 export const CG_EVENT_TYPES = ['training', 'group_therapy'] as const;
@@ -73,13 +73,30 @@ export function eventWhoText(type: CgEventType, access: EventPlanAccess): string
   return EVENT_TYPE_WHO[type];
 }
 
+/**
+ * A linha de dia e hora de uma turma de terapia em grupo, do jeito que uma linha de tela começa: "Quartas às 16:00" ou
+ * "05/11 às 16:00" (rodada de 27/11/2026, AC-R27-86). A conta é do núcleo (`activityScheduleLine`); aqui só entra a
+ * maiúscula do começo da linha. Com várias turmas com o mesmo nome base, é ela que distingue uma da outra em toda lista.
+ * `null` na capacitação (o título dela já a distingue) e em turma sem encontro.
+ */
+export function scheduleLineOf(activity: Pick<Activity, 'kind' | 'meetings'>, now: ISODateTime): string | null {
+  if (eventTypeOf(activity.kind) !== 'group_therapy') {
+    return null;
+  }
+  const line = activityScheduleLine(activity, now);
+  return line ? `${line.charAt(0).toUpperCase()}${line.slice(1)}` : null;
+}
+
 /** Um encontro em que a pessoa já está inscrita: entra na Agenda e no "Próximo compromisso" de Hoje, com o tipo. */
 export interface EnrolledMeeting {
   activityId: ID;
   meetingId: ID;
+  /** O nome do encontro (`activityName`): "Terapia em grupo com Marina Gomes" ou o título da capacitação. */
   title: string;
   type: CgEventType;
   startAt: ISODateTime;
+  /** "Quartas às 16:00": a linha de dia e hora da turma de terapia em grupo; `null` na capacitação. */
+  scheduleLine: string | null;
 }
 
 /**
@@ -104,7 +121,14 @@ export function enrolledMeetingsOf(
     }
     for (const meeting of activity.meetings) {
       if (!meeting.done && compareDateTimes(meeting.startAt, now) >= 0) {
-        found.push({ activityId: activity.id, meetingId: meeting.id, title: activityName(activity), type, startAt: meeting.startAt });
+        found.push({
+          activityId: activity.id,
+          meetingId: meeting.id,
+          title: activityName(activity),
+          type,
+          startAt: meeting.startAt,
+          scheduleLine: scheduleLineOf(activity, now),
+        });
       }
     }
   }
@@ -131,7 +155,14 @@ export function nextOpenMeetingOf(
         continue;
       }
       if (!best || compareDateTimes(meeting.startAt, best.startAt) < 0) {
-        best = { activityId: activity.id, meetingId: meeting.id, title: activityName(activity), type, startAt: meeting.startAt };
+        best = {
+          activityId: activity.id,
+          meetingId: meeting.id,
+          title: activityName(activity),
+          type,
+          startAt: meeting.startAt,
+          scheduleLine: scheduleLineOf(activity, now),
+        };
       }
     }
   }

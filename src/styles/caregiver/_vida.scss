@@ -227,6 +227,12 @@
 .cg-app .cg-hero__desc { margin: 0.5rem 0 0; color: var(--cg-text); font-size: var(--cg-fs-lead); }
 .cg-app .cg-hero__extra { margin-top: 1rem; &:empty { display: none; } }
 .cg-app .cg-hero .cg-page-header__back { justify-self: start; margin-inline-start: -0.5rem; color: var(--cg-acc-ink); }
+// Todo link dentro do herói usa a tinta da seção (7,3:1 ou mais no pior ponto do degradê), não o azul de link: sobre a
+// tinta forte da Rede o azul de link dá 6,9:1 (UX J.4). O link dentro de um aviso projetado no herói segue o aviso.
+.cg-app .cg-hero__main > .cg-link-btn,
+.cg-app .cg-hero__extra > .cg-link-btn,
+.cg-app .cg-hero__extra > a:not([class]),
+.cg-app .cg-hero__extra > p a:not([class]) { color: var(--cg-acc-ink); }
 // Com ilustração: no celular o desenho fica no canto e o texto respeita o espaço dele; de 768 px em diante vira uma coluna.
 .cg-app .cg-hero--art {
   .cg-hero__main { padding-inline-end: 4.75rem; }
@@ -296,7 +302,9 @@
 }
 .cg-seal--ok { background: var(--cg-ok-bg); color: var(--cg-ok-fg); }
 .cg-seal--care { background: var(--cg-care-bg); color: var(--cg-care-fg); }
-.cg-seal--gold { background: var(--nx-gold-100); color: var(--nx-gold-800); }
+// Dourado: reservado ao selo de bem avaliado. Texto em `--cg-seal-gold-fg` (dourado 900, 9,4:1 sobre o dourado claro; o
+// valor de reserva cobre o selo fora de `.cg-app`). O fio e o ícone estão em `_flows.scss` (UX E).
+.cg-seal--gold { background: var(--nx-gold-100); color: var(--cg-seal-gold-fg, var(--nx-gold-900)); }
 .cg-seal--neutral { background: var(--cg-soft-bg); color: var(--cg-soft-fg); }
 
 // ---------------------------------------------------------------------------

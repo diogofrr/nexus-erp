@@ -173,7 +173,8 @@ export class TodayViewService {
           title: m.title,
           day: capitalize(relativeDay(dateOf(m.startAt), today)),
           time: timeOf(m.startAt),
-          support: null,
+          // A linha de dia e hora da turma ("Quartas às 16:00"): com várias turmas de mesmo nome base, é ela que distingue.
+          support: m.scheduleLine,
           forYou: true,
           eventType: m.type,
           icon: EVENT_TYPE_ICONS[m.type],

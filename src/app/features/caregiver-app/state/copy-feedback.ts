@@ -18,6 +18,7 @@ export type FailureAction =
   | 'enviar'
   | 'copiar'
   | 'marcar a conversa'
+  | 'registrar a sua saída'
   | 'alterar o plano'
   | 'registrar o pedido'
   | 'retirar o pedido'

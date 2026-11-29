@@ -13,6 +13,11 @@
  *  2b. VIDA VISUAL (docs/17-vida-kit.md): as tintas por seção (`--cg-sec-*`: tinta, fundo claro, fundo do emblema e cor cheia), as
  *     cinco cores do humor (`--cg-mood-*`) e o selo dourado, todos em 4,5:1 (texto) ou 3:1 (ícone, anel). Os parciais de
  *     `src/styles/caregiver/` entram na conferência de pares do CSS e de alvos.
+ *  2c. RODADA DE 27/11/2026 (docs/22-rodada-ux.md, seção J; AC-R27-77 a 82): o texto de leitura (texto, texto de apoio,
+ *     título, link, texto de estado, tinta de seção) passa a ser conferido em 7:1 sobre todos os fundos em que aparece;
+ *     entram o texto de exemplo, o desabilitado (texto, contorno tracejado e a proibição de `opacity`), o contorno de opção
+ *     e de ficha (`--cg-border-choice`), o texto branco sobre a tinta da seção, o selo dourado, a caixa "Administrado", a
+ *     conversa do assistente, a seleção de texto e os textos da Entrada. As exceções à meta de 7:1 estão nomeadas no par.
  *  3. ALVOS: `--cg-target` e companhia nos tokens (48 px ou mais), e a altura (e a largura, quando declarada) dos
  *     controles do kit no CSS (`.btn`, `.cg-link-btn`, `.cg-row`, `.cg-choice`, ...), sempre de 48 px ou mais.
  *
@@ -284,7 +289,7 @@ function resolveLengthPx(value, env, depth = 0) {
 }
 
 function isColorToken(name) {
-  return /^--cg-(bg|surface|surface-sunken|text|text-soft|heading|action|action-hover|action-press|link|border|border-subtle|border-control|focus|focus-on-dark|gold-line|(care|soft|ok|late|error)-(bg|border|fg|icon)|danger-solid|emergency-bg|band-\d)$/.test(
+  return /^--cg-(bg|surface|surface-sunken|text|text-soft|heading|action|action-hover|action-press|link|border|border-subtle|border-control|border-choice|focus|focus-on-dark|gold-line|seal-gold-fg|disabled-fg|disabled-bg|(care|soft|ok|late|error)-(bg|border|fg|icon)|danger-solid|emergency-bg|band-\d)$/.test(
     name,
   );
 }
@@ -359,54 +364,104 @@ if (!/data-theme['"]?,?\s*['"]light/.test(shellSource) && !shellSource.includes(
 }
 
 // ---- 1. Pares do UX, Parte A (A.1.1, A.1.4, A.2) ---------------------------
-const TEXT = 4.5; // texto normal
+const READ = 7; // texto de leitura (rodada de 27/11/2026, AC-R27-77): corpo, texto de apoio, título, link, texto de estado
+const TEXT = 4.5; // texto normal que não é de leitura (rótulo curto, número, texto de botão) e as exceções nomeadas à meta de 7:1
 const LARGE = 3; // texto grande, contorno de campo, ícone de estado, anel de foco
+const MOOD = 6; // tinta do humor usada como texto (UX J.2, par 16): cinco tintas calmas distintas, sempre com a carinha e o visto
 
 /** [rótulo, primeiro plano, fundo, mínimo, de onde vem]. */
 const SURFACES = ['--cg-bg', '--cg-surface', '--cg-surface-sunken'];
+const STATES = ['care', 'soft', 'ok', 'late', 'error'];
 const PAIRS = [];
 const pair = (label, fg, bg, min, source) => PAIRS.push({ label, fg, bg, min, source });
 
 for (const bg of SURFACES) {
-  pair('texto', '--cg-text', bg, TEXT, 'A.1.1');
-  pair('texto de apoio', '--cg-text-soft', bg, TEXT, 'A.1.1');
-  pair('título', '--cg-heading', bg, TEXT, 'A.1.1');
-  pair('link', '--cg-link', bg, TEXT, 'A.1.1');
+  pair('texto', '--cg-text', bg, READ, 'A.1.1, AC-R27-77');
+  pair('texto de apoio, legenda e ajuda de campo', '--cg-text-soft', bg, READ, 'A.1.1, AC-R27-78');
+  pair('título', '--cg-heading', bg, READ, 'A.1.1');
+  pair('link', '--cg-link', bg, READ, 'A.1.1, J.2 par 14');
   pair('contorno de campo e botão', '--cg-border-control', bg, LARGE, 'A.1.1, AC-CG-06');
+  pair('contorno de opção e de ficha', '--cg-border-choice', bg, LARGE, 'J.2 par 2, AC-R27-81');
   pair('anel de foco', '--cg-focus', bg, LARGE, 'A.1.1, AC-CG-06');
   pair('item e borda selecionados', '--cg-action', bg, LARGE, 'A.2.9');
+  pair('texto de exemplo do campo', '--text-placeholder', bg, TEXT, 'J.2 par 4, AC-R27-79');
+  pair('texto desabilitado', '--cg-disabled-fg', bg, TEXT, 'J.2 pares 1 e 3, AC-R27-80');
 }
-pair('texto do título sobre fundo de marca (etiqueta, ícone de linha)', '--cg-heading', '--brand-soft', TEXT, 'A.2');
-pair('texto sobre fundo de marca (escolha marcada)', '--cg-text', '--brand-soft', TEXT, 'A.2.9');
-pair('texto no botão principal', '--cg-surface', '--cg-action', TEXT, 'A.2.7');
-pair('texto no botão principal (hover)', '--cg-surface', '--cg-action-hover', TEXT, 'A.2.7');
-pair('texto no botão principal (pressionado)', '--cg-surface', '--cg-action-press', TEXT, 'A.2.7');
-pair('texto no botão de ato irreversível', '--cg-surface', '--cg-danger-solid', TEXT, 'A.2.7');
-pair('texto do aviso de emergência', '--cg-focus-on-dark', '--cg-emergency-bg', TEXT, 'A.2.19');
+// Os tokens do design system que `.cg-app` redefine: os componentes de lá (rótulo "(opcional)", `app-checkbox`, link com
+// classe, botão e campo desabilitados) precisam das mesmas metas dentro do aplicativo.
+pair('"(opcional)" e texto apagado do design system', '--text-muted', '--cg-surface', READ, 'J.2 par 17');
+pair('"(opcional)" e texto apagado do design system sobre a página', '--text-muted', '--cg-bg', READ, 'J.2 par 17');
+pair('link do design system', '--text-link', '--cg-surface', READ, 'J.2 par 14');
+pair('texto desabilitado do design system', '--text-disabled', '--cg-disabled-bg', TEXT, 'J.2 par 1');
+pair('contorno de caixa de marcação do design system', '--border-control', '--cg-bg', LARGE, 'AC-R27-81');
+// Desabilitado (botão, campo, caixa e chave): texto sobre o fundo rebaixado, o contorno tracejado e o botão da chave.
+pair('texto desabilitado sobre o fundo desabilitado', '--cg-disabled-fg', '--cg-disabled-bg', TEXT, 'J.2 par 1, AC-R27-80');
+pair('contorno tracejado do desabilitado', '--cg-border-control', '--cg-disabled-bg', LARGE, 'J.2 par 1, AC-R27-80');
+pair('botão da chave desabilitada sobre o trilho', '--cg-disabled-fg', '--cg-disabled-bg', LARGE, 'J.2 par 3');
+pair('visto da chave desabilitada', '--cg-surface', '--cg-disabled-fg', LARGE, 'J.2 par 3');
+pair('texto do título sobre fundo de marca (etiqueta, ícone de linha)', '--cg-heading', '--brand-soft', READ, 'A.2');
+pair('texto sobre fundo de marca (escolha marcada)', '--cg-text', '--brand-soft', READ, 'A.2.9');
+pair('texto no botão principal', '--cg-surface', '--cg-action', READ, 'A.2.7');
+pair('texto no botão principal (hover)', '--cg-surface', '--cg-action-hover', READ, 'A.2.7');
+pair('texto no botão principal (pressionado)', '--cg-surface', '--cg-action-press', READ, 'A.2.7');
+// Exceção à meta de 7:1 (UX J.4): a cor de perigo é a do design system e só aparece em botão (18 px, peso 600).
+pair('texto no botão de ato irreversível', '--cg-surface', '--cg-danger-solid', TEXT, 'A.2.7, J.4');
+pair('texto do aviso de emergência e da barra de segurança do assistente', '--cg-focus-on-dark', '--cg-emergency-bg', READ, 'A.2.19, H');
 pair('anel de foco sobre o aviso de emergência', '--cg-focus-on-dark', '--cg-emergency-bg', LARGE, 'A.2.19');
-for (const state of ['care', 'soft', 'ok', 'late', 'error']) {
-  pair(`texto do estado ${state}`, `--cg-${state}-fg`, `--cg-${state}-bg`, TEXT, 'A.1.4');
-  pair(`ícone do estado ${state}`, `--cg-${state}-icon`, `--cg-${state}-bg`, LARGE, 'A.1.4');
-  // O mesmo texto e ícone aparecem sobre cartão branco (linha de remédio, "Dado às", estado do contato).
-  pair(`texto do estado ${state} sobre cartão`, `--cg-${state}-fg`, '--cg-surface', TEXT, 'A.1.4');
+for (const state of STATES) {
+  pair(`texto do estado ${state}`, `--cg-${state}-fg`, `--cg-${state}-bg`, READ, 'A.1.4, J.2 par 12');
+  pair(`ícone do estado ${state}`, `--cg-${state}-icon`, `--cg-${state}-bg`, LARGE, 'A.1.4, J.2 par 18');
+  // O mesmo texto e ícone aparecem sobre cartão branco (linha de remédio, "Administrado às", estado do contato).
+  pair(`texto do estado ${state} sobre cartão`, `--cg-${state}-fg`, '--cg-surface', READ, 'A.1.4');
   pair(`ícone do estado ${state} sobre cartão`, `--cg-${state}-icon`, '--cg-surface', LARGE, 'A.1.4');
+  // Dentro de um aviso: o texto de apoio, o link e o anel de foco sobre o fundo do estado.
+  pair(`texto de apoio sobre o fundo do estado ${state}`, '--cg-text-soft', `--cg-${state}-bg`, READ, 'AC-R27-78');
+  pair(`link sobre o fundo do estado ${state}`, '--cg-link', `--cg-${state}-bg`, READ, 'J.2 par 14');
+  pair(`anel de foco sobre o fundo do estado ${state}`, '--cg-focus', `--cg-${state}-bg`, LARGE, 'AC-R27-81');
 }
+// Mensagem de erro (ponto 13): a borda do campo com erro é a cor do ícone, e o erro da nota fica sobre cartão dentro do bloco rebaixado.
+pair('borda do campo com erro', '--cg-error-icon', '--cg-surface', LARGE, 'F.2, AC-R27-82');
+pair('contorno da nota com erro sobre o bloco rebaixado', '--cg-error-icon', '--cg-surface-sunken', LARGE, 'D, F.2');
+// Caixa "Administrado" (ponto 2): o contorno sobre os quatro fundos da faixa, a caixa da dose que venceu e a caixa marcada.
+for (const bg of ['--cg-surface', '--cg-surface-sunken', '--cg-care-bg', '--cg-ok-bg']) {
+  pair('contorno da caixa Administrado', '--cg-border-control', bg, LARGE, 'A, AC-R27-82');
+}
+pair('contorno da caixa Administrado na dose da hora', '--cg-action', '--cg-care-bg', LARGE, 'A');
+pair('rótulo Administrado sobre a faixa', '--cg-text', '--cg-care-bg', READ, 'A');
+// Selo de bem avaliado (ponto 6): o texto e o ícone sobre o dourado claro.
+pair('selo dourado: texto', '--cg-seal-gold-fg', '--nx-gold-100', READ, 'E, J.2 par 13, AC-R27-60');
+pair('selo dourado: ícone', '--nx-gold-800', '--nx-gold-100', LARGE, 'E');
+// Assistente de ajuda (H): a fala da pessoa e os telefones de emergência; a fala do assistente é texto sobre cartão.
+pair('assistente: fala da pessoa', '--cg-surface', '--nx-blue-800', READ, 'H, J.3');
+pair('assistente: anel de foco no telefone de emergência', '--cg-focus-on-dark', '--nx-blue-800', LARGE, 'H');
+pair('assistente: botão claro do cartão de risco', '--nx-blue-800', '--nx-blue-50', READ, 'H');
+// Superfícies do navegador dentro do aplicativo: a seleção põe o texto em azul 900 sobre o dourado 300, e o cursor de texto é a cor de ação.
+pair('texto selecionado', '--nx-blue-900', '--nx-gold-300', READ, 'superfícies do navegador');
+pair('cursor de texto no campo', '--cg-action', '--cg-surface', LARGE, 'superfícies do navegador');
+// Entrada (`/login`, fora de `.cg-app`): a frase da pessoa de exemplo (sobre o papel e sobre o azul do hover), a frase de
+// apoio da porta (exceção à meta de 7:1: é o texto apagado do design system, que serve aos dois temas) e o link.
+pair('entrada: frase da pessoa de exemplo', '--nx-slate-700', '--nx-paper-100', READ, 'entrada');
+pair('entrada: frase da pessoa de exemplo (hover)', '--nx-slate-700', '--nx-blue-50', READ, 'entrada');
+pair('entrada: frase de apoio da porta', '--nx-slate-600', '--nx-slate-0', TEXT, 'entrada, exceção à meta de 7:1');
+pair('entrada: link da porta', '--nx-blue-700', '--nx-slate-0', READ, 'entrada');
+pair('entrada: nome da pessoa de exemplo', '--nx-slate-800', '--nx-paper-100', READ, 'entrada');
 // A rampa da escala: o ponto tem contorno de 2 px em `--cg-border-control`, então a faixa nunca depende só da cor
 // do preenchimento; o preenchimento mais escuro (faixa 3 e 4) também passa 3:1 sozinho.
 pair('faixa 3 da escala sobre cartão', '--cg-band-3', '--cg-surface', LARGE, 'A.2.21');
 pair('faixa 4 da escala sobre cartão', '--cg-band-4', '--cg-surface', LARGE, 'A.2.21');
-// Calendário da Agenda (`app-cg-calendar`): cada tipo de compromisso tem cor e forma, e o nome vai escrito na legenda e no
-// rótulo; a marca passa 3:1 sobre o cartão e sobre o dia escolhido. O número de um dia de outro mês é texto (4,5:1).
-for (const mark of ['--cg-action', '--cg-ok-icon', '--cg-soft-icon', '--nx-gold-700', '--cg-border-control']) {
-  pair(`marca do calendário (${mark})`, mark, '--cg-surface', LARGE, 'calendário da Agenda');
-  pair(`marca do calendário (${mark}) no dia escolhido`, mark, '--brand-soft', LARGE, 'calendário da Agenda');
-  pair(`marca do calendário (${mark}) no dia escolhido (tinta da Rotina)`, mark, '--cg-sec-rotina-tint', LARGE, 'calendário da Agenda');
+// Calendário da Agenda (`app-cg-calendar`): desde a rodada de 27/11/2026 a marca do dia é o ícone do compromisso, na tinta
+// da seção (as cinco marcas de forma e cor saíram); o nome vai escrito na legenda e no rótulo do dia. O ícone passa 3:1
+// sobre o cartão e sobre o dia escolhido. O número de um dia de outro mês é texto (4,5:1, exceção à meta de 7:1, UX J.4);
+// o do dia de hoje é número em negrito sobre a cor cheia (4,5:1).
+for (const sec of ['base', 'rotina']) {
+  pair(`calendário: ícone do compromisso (${sec})`, `--cg-sec-${sec}-ink`, '--cg-surface', LARGE, 'calendário da Agenda');
+  pair(`calendário: ícone do compromisso no dia escolhido (${sec})`, `--cg-sec-${sec}-ink`, `--cg-sec-${sec}-tint`, LARGE, 'calendário da Agenda');
+  pair(`calendário: número do dia escolhido (${sec})`, `--cg-sec-${sec}-ink`, `--cg-sec-${sec}-tint`, READ, 'calendário da Agenda');
+  pair(`calendário: contorno do dia escolhido (${sec})`, `--cg-sec-${sec}-solid`, '--cg-surface', LARGE, 'calendário da Agenda');
+  pair(`calendário: número do dia de hoje sobre a cor cheia (${sec})`, '--cg-surface', `--cg-sec-${sec}-solid`, TEXT, 'calendário da Agenda');
 }
-pair('número do dia de outro mês no calendário', '--cg-border-control', '--cg-surface', TEXT, 'calendário da Agenda');
-pair('número do dia de hoje no calendário', '--cg-surface', '--cg-action', TEXT, 'calendário da Agenda');
-pair('número do dia escolhido no calendário', '--cg-heading', '--brand-soft', TEXT, 'calendário da Agenda');
-pair('número do dia escolhido no calendário (tinta da Rotina)', '--cg-sec-rotina-ink', '--cg-sec-rotina-tint', TEXT, 'calendário da Agenda');
-pair('número do dia de hoje no calendário (cor cheia da Rotina)', '--cg-surface', '--cg-sec-rotina-solid', TEXT, 'calendário da Agenda');
+pair('calendário: número do dia de outro mês', '--cg-border-control', '--cg-surface', TEXT, 'calendário da Agenda, J.4');
+pair('calendário: dias da semana e legenda', '--cg-text-soft', '--cg-surface', READ, 'calendário da Agenda');
 // Meu plano (docs/17-vida-v2.md): cada plano tem a cor da Figura 1 (`--plan-*`) e o texto sobre ela. Texto claro só no Cuida; no
 // Livre, no Essencial e no Sustenta (cores mais claras) o texto é escuro, para o nome e o preço passarem 4,5:1 sobre a cor pura.
 // O texto escuro do mesmo plano (`--plan-*-text`) precisa passar sobre o branco (preço no cartão) e sobre o fundo claro do plano (ícone).
@@ -424,16 +479,26 @@ for (const [plan, on, line] of [
 }
 
 // Vida visual: cada seção (texto na tinta sobre o fundo claro e o do emblema, cor cheia do anel), o humor e os selos.
+// Rodada de 27/11/2026: a tinta, o texto e o texto de apoio são texto de leitura sobre as duas tintas da seção (herói,
+// selo, emblema, cartão tintado, estado vazio), e a tinta é também o FUNDO do texto branco (ficha, dia e horário
+// escolhidos; UX J.2, par 15). A cor cheia fica para anel, barra e ícone.
 const SECTIONS = ['base', 'hoje', 'rotina', 'cuidar', 'rede', 'mais'];
 for (const sec of SECTIONS) {
   const t = (name) => `--cg-sec-${sec}-${name}`;
-  pair(`seção ${sec}: tinta sobre fundo claro`, t('ink'), t('tint'), TEXT, 'vida');
-  pair(`seção ${sec}: tinta sobre o fundo do emblema`, t('ink'), t('strong'), TEXT, 'vida');
-  pair(`seção ${sec}: tinta sobre cartão`, t('ink'), '--cg-surface', TEXT, 'vida');
-  pair(`seção ${sec}: tinta sobre a página`, t('ink'), '--cg-bg', TEXT, 'vida');
-  pair(`seção ${sec}: texto sobre fundo claro`, '--cg-text', t('tint'), TEXT, 'vida');
-  pair(`seção ${sec}: texto sobre o fundo do emblema`, '--cg-text', t('strong'), TEXT, 'vida');
-  pair(`seção ${sec}: texto de apoio sobre o fundo do emblema`, '--cg-text-soft', t('strong'), TEXT, 'vida');
+  pair(`seção ${sec}: tinta sobre fundo claro`, t('ink'), t('tint'), READ, 'vida, J.2 pares 8 a 11');
+  pair(`seção ${sec}: tinta sobre o fundo do emblema (herói, selo, link do herói)`, t('ink'), t('strong'), READ, 'vida, J.2 pares 8 a 11');
+  pair(`seção ${sec}: tinta sobre cartão`, t('ink'), '--cg-surface', READ, 'vida');
+  pair(`seção ${sec}: tinta sobre a página`, t('ink'), '--cg-bg', READ, 'vida');
+  pair(`seção ${sec}: texto sobre fundo claro`, '--cg-text', t('tint'), READ, 'vida');
+  pair(`seção ${sec}: texto sobre o fundo do emblema`, '--cg-text', t('strong'), READ, 'vida');
+  pair(`seção ${sec}: texto de apoio sobre fundo claro`, '--cg-text-soft', t('tint'), READ, 'vida, AC-R27-78');
+  pair(`seção ${sec}: texto de apoio sobre o fundo do emblema`, '--cg-text-soft', t('strong'), READ, 'vida, J.2 pares 5 a 7');
+  pair(`seção ${sec}: link sobre fundo claro`, '--cg-link', t('tint'), READ, 'vida, J.2 par 14');
+  // Exceção à meta de 7:1 (UX J.4): sobre a tinta forte da Rede o azul de link dá 6,9:1; ali o link do herói usa a tinta da seção.
+  pair(`seção ${sec}: link sobre o fundo do emblema`, '--cg-link', t('strong'), sec === 'rede' ? TEXT : READ, 'vida, J.2 par 14, J.4');
+  pair(`seção ${sec}: texto branco sobre a tinta (ficha, dia e horário escolhidos)`, '--cg-surface', t('ink'), READ, 'vida, J.2 par 15');
+  pair(`seção ${sec}: anel de foco sobre o fundo do emblema`, '--cg-focus', t('strong'), LARGE, 'vida, AC-R27-81');
+  pair(`seção ${sec}: contorno de opção sobre fundo claro`, '--cg-border-choice', t('tint'), LARGE, 'vida, J.2 par 2');
   pair(`seção ${sec}: cor cheia (anel) sobre cartão`, t('solid'), '--cg-surface', LARGE, 'vida');
   pair(`seção ${sec}: cor cheia (anel) sobre o fundo claro`, t('solid'), t('tint'), LARGE, 'vida');
   pair(`seção ${sec}: ícone branco sobre a cor cheia`, '--cg-surface', t('solid'), TEXT, 'vida');
@@ -441,11 +506,11 @@ for (const sec of SECTIONS) {
 for (const level of [1, 2, 3, 4, 5]) {
   pair(`humor ${level}: carinha sobre o fundo`, `--cg-mood-${level}-ink`, `--cg-mood-${level}-tint`, LARGE, 'vida');
   pair(`humor ${level}: carinha sobre o cartão`, `--cg-mood-${level}-ink`, '--cg-surface', LARGE, 'vida');
-  pair(`humor ${level}: rótulo sobre o fundo escolhido`, '--cg-text', `--cg-mood-${level}-tint`, TEXT, 'vida');
+  pair(`humor ${level}: tinta como texto sobre o fundo (iniciais da pessoa de exemplo)`, `--cg-mood-${level}-ink`, `--cg-mood-${level}-tint`, MOOD, 'vida, J.2 par 16');
+  pair(`humor ${level}: rótulo sobre o fundo escolhido`, '--cg-text', `--cg-mood-${level}-tint`, READ, 'vida');
 }
-pair('selo dourado', '--nx-gold-800', '--nx-gold-100', TEXT, 'vida');
-pair('check de dose dada (ícone branco)', '--cg-surface', '--cg-ok-icon', LARGE, 'vida');
-pair('ícone do botão Ajuda agora (branco no azul)', '--cg-surface', '--nx-blue-800', TEXT, 'vida');
+pair('visto da caixa Administrado (branco sobre o verde)', '--cg-surface', '--cg-ok-icon', LARGE, 'vida, A');
+pair('ícone do botão Ajuda agora (branco no azul)', '--cg-surface', '--nx-blue-800', READ, 'vida');
 
 const LIST = process.argv.includes('--list');
 for (const theme of themes) {
@@ -473,6 +538,62 @@ for (const theme of themes) {
 const trendDots = caregiverRules.filter((r) => r.selectors.some((s) => s.endsWith('.cg-trend__dot')));
 if (!trendDots.some((r) => r.decls.some((d) => d.prop === 'border' && d.value.includes('--cg-border-control')))) {
   failures.push('Contraste: `.cg-trend__dot` precisa ter contorno `--cg-border-control` (faixas 1 e 2 não chegam a 3:1 sozinhas).');
+}
+
+// Estado desabilitado nunca é feito com opacidade (AC-R27-80): nos estilos globais do cuidador, nenhuma regra de
+// `disabled` declara `opacity` menor que 1, e a chave do design system tem a sua opacidade desfeita dentro de `.cg-app`.
+for (const rule of allCaregiverRules) {
+  if (!rule.selectors.some((s) => /disabled/.test(s))) {
+    continue;
+  }
+  const faded = rule.decls.find((d) => d.prop === 'opacity' && Number(d.value) < 1);
+  if (faded) {
+    failures.push(`Desabilitado: ${rule.selectors[0]} declara opacity: ${faded.value}; use --cg-disabled-fg e o contorno tracejado (AC-R27-80).`);
+  }
+}
+checked += 1;
+if (!caregiverRules.some((r) => r.selectors.some((s) => /\.cg-app \.switch input:disabled$/.test(s)) && r.decls.some((d) => d.prop === 'opacity' && d.value === '1'))) {
+  failures.push('Desabilitado: falta `.cg-app .switch input:disabled { opacity: 1 }` (a chave do design system usa opacity: 0.45, AC-R27-80).');
+}
+checked += 1;
+if (!caregiverRules.some((r) => r.selectors.some((s) => /\.btn\[disabled\]$/.test(s)) && r.decls.some((d) => d.prop === 'border-style' && d.value === 'dashed'))) {
+  failures.push('Desabilitado: `.cg-app .btn[disabled]` precisa do contorno tracejado, o segundo sinal além da cor (AC-R27-80).');
+}
+
+// Contorno de opção e de ficha (UX J.2, par 2): `--cg-border` (1,5:1) é fio decorativo e não pode ser o contorno de um
+// controle. Nos estilos globais, nenhuma regra de opção, ficha, chave ou botão o usa. No `styles` de um componente, a
+// ficha que ainda o usa precisa da correção em `_caregiver.scss` (regra com a mesma classe e `--cg-border-choice`).
+const usesDecorativeBorder = (d) => ['border', 'border-color', 'box-shadow', 'outline'].includes(d.prop) && /var\(--cg-border\)/.test(d.value);
+const CHOICE_HINT = /(choice|chip|option|kind|day|time|switch|btn|cat|toggle)\b/;
+const classOf = (selector) => /\.([\w-]+)/.exec(selector)?.[1] ?? '';
+for (const rule of allCaregiverRules) {
+  const selector = rule.selectors[0] ?? '';
+  if (CHOICE_HINT.test(selector) && rule.decls.some(usesDecorativeBorder)) {
+    failures.push(`Contorno: ${selector} usa --cg-border (1,5:1) como contorno de controle; use --cg-border-choice (3:1 ou mais).`);
+  }
+}
+checked += 1;
+const componentSources = componentStyles(APP_DIR).map((s) => ({ file: s.file, rules: parseRules(`:host{}${s.css}`) }));
+const fixedInGlobal = (name, token) =>
+  caregiverRules.some((r) => r.selectors.some((s) => s.includes(`.${name}`)) && r.decls.some((d) => d.value.includes(token)));
+for (const source of componentSources) {
+  for (const rule of source.rules) {
+    const selector = rule.selectors[0] ?? '';
+    const name = classOf(selector);
+    if (CHOICE_HINT.test(selector) && rule.decls.some(usesDecorativeBorder)) {
+      checked += 1;
+      if (!fixedInGlobal(name, '--cg-border-choice')) {
+        failures.push(`Contorno: ${source.file} ${selector} usa --cg-border (1,5:1) como contorno e não há correção para .${name} em _caregiver.scss.`);
+      }
+    }
+    // Texto branco sobre a cor cheia da seção (UX J.2, par 15): 5,2:1 no pior caso, abaixo da meta de 7:1 do texto. O
+    // fundo de texto é a tinta (`--cg-acc-ink`). O número do dia de hoje do calendário é a exceção, conferida acima.
+    const onSolid = rule.decls.some((d) => /^background/.test(d.prop) && d.value.includes('--cg-acc-solid'));
+    const lightText = rule.decls.some((d) => d.prop === 'color' && /^(#fff(fff)?|var\(--cg-surface\))$/i.test(d.value));
+    if (onSolid && lightText && !/cg-cal__num/.test(selector) && !fixedInGlobal(name, '--cg-acc-ink')) {
+      notes.push(`Texto sobre cor cheia: ${source.file} ${selector} põe texto branco sobre --cg-acc-solid (de 5,2:1 a 8,1:1); a meta de 7:1 pede --cg-acc-ink.`);
+    }
+  }
 }
 
 // Dourado: só decoração (UX A.1.4). Informativo, não reprova.
@@ -574,6 +695,13 @@ const CONTROLS = [
   { selector: /label\.cg-dose__check$/, name: 'caixa de marcação Administrado' },
   { selector: /\.cg-kind$/, name: 'compromisso por ícone' },
   { selector: /\.cg-sheet__close$/, name: 'fechar da folha' },
+  // Rodada de 27/11/2026 (lote B2): o cartão do formato, a ficha do dia e a do horário (marcar conversa), a ficha de sugestão
+  // e o botão dos telefones de emergência (assistente de ajuda).
+  { selector: /\.cg-format__card$/, name: 'cartão do formato da conversa' },
+  { selector: /\.cg-day$/, name: 'ficha do dia' },
+  { selector: /\.cg-time$/, name: 'ficha do horário' },
+  { selector: /\.cg-chip$/, name: 'ficha de sugestão' },
+  { selector: /\.cg-chat__sos$/, name: 'telefone de emergência do assistente' },
   { selector: /\.cg-card--link$|\.cg-card__link$/, name: 'cartão que é link' },
 ];
 const HEIGHT_PROPS = ['min-height', 'height', 'min-block-size', 'block-size'];

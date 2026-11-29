@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Clock } from '@core/clock';
 import { IconComponent } from '@shared/ui';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
@@ -15,13 +16,14 @@ import { CallNumberSheetComponent } from '../ui/call-number-sheet.component';
  * com três caminhos na ordem da gravidade: emergência de saúde (SAMU 192), sofrimento emocional (CVV 188) e a equipe
  * da Nexus. Abre SEM sessão e SEM consentimento, funciona offline (conteúdo fixo) e nada nela é medido, contado,
  * cobrado nem usado em oferta (RN-PLN-19). Nenhum `tel:`: o toque abre o diálogo com o número e "Copiar número".
- * Sem vermelho, sem sirene, sem animação.
+ * Sem vermelho, sem sirene, sem animação. Depois dos três caminhos vem a entrada do Assistente de ajuda (rodada de
+ * 27/11/2026, ponto 10): dúvidas simples, para todos os planos e também sem sessão; emergência continua sendo o 192.
  * Vida (docs/17-vida-v1.md): o herói com a boia, o bloco de emergência em azul escuro com o número em serifa grande e
  * emblema, e os três caminhos lado a lado em tela larga. Tudo parado e calmo.
  */
 @Component({
   selector: 'app-help-now-page',
-  imports: [CgHeroComponent, CgCardComponent, CgNoteComponent, CallNumberSheetComponent, IconComponent],
+  imports: [RouterLink, CgHeroComponent, CgCardComponent, CgNoteComponent, CallNumberSheetComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Sem animação nesta tela (regra dela): o `cg-still` desliga a entrada em cascata das outras telas.
   host: { class: 'cg-still' },
@@ -110,6 +112,12 @@ import { CallNumberSheetComponent } from '../ui/call-number-sheet.component';
         </button>
       </app-cg-card>
       </div>
+
+      <!-- Assistente de ajuda (rodada de 27/11/2026, ponto 10): depois dos três caminhos de emergência, a 2 toques de qualquer tela. -->
+      <app-cg-card title="Assistente de ajuda" icon="message-circle-question" data-role="help-assistant">
+        <p>Tire dúvidas sobre o aplicativo e sobre a rotina de cuidado, a qualquer hora.</p>
+        <a cgCardFooter class="btn" routerLink="/cuidador/ajuda-agora/assistente">Abrir o assistente</a>
+      </app-cg-card>
 
       <details class="help__more" data-role="help-more">
         <summary>Mais contatos</summary>

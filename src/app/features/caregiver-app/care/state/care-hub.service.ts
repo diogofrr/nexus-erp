@@ -1,5 +1,6 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { Database } from '@core/data';
+import { hasSeatLimit } from '@core/rules/activity-labels';
 import { formatDayShort } from '../../state/day-format';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
 import { ConversationsService } from './conversations.service';
@@ -41,14 +42,16 @@ export class CareHubService {
     if (!id) {
       return HUB_GROUPS_DEFAULT;
     }
-    const live = new Set(
-      this.db.activities
-        .query((a) => a.status === 'open' || a.status === 'full' || a.status === 'in_progress')
-        .map((a) => a.id),
+    const liveActivities = this.db.activities.query((a) => a.status === 'open' || a.status === 'full' || a.status === 'in_progress');
+    const live = new Set(liveActivities.map((a) => a.id));
+    // Só a terapia em grupo tem lista de espera. A capacitação não tem vagas nem fila (rodada de 27/11/2026, AC-R27-106):
+    // uma inscrição antiga "em espera" em capacitação vale como inscrita, e a porta nunca fala de fila para ela.
+    const withQueue = new Set(liveActivities.filter((a) => hasSeatLimit(a)).map((a) => a.id));
+    const mine = this.db.activityEnrollments.query(
+      (e) => e.caregiverId === id && live.has(e.activityId) && (e.status === 'enrolled' || e.status === 'waitlist'),
     );
-    const mine = this.db.activityEnrollments.query((e) => e.caregiverId === id && live.has(e.activityId));
-    const enrolled = mine.filter((e) => e.status === 'enrolled').length;
-    const waiting = mine.filter((e) => e.status === 'waitlist').length;
+    const waiting = mine.filter((e) => e.status === 'waitlist' && withQueue.has(e.activityId)).length;
+    const enrolled = mine.length - waiting;
     if (enrolled > 0 && waiting > 0) {
       return `Você está em ${groups(enrolled)} e na lista de espera de ${groups(waiting)}.`;
     }

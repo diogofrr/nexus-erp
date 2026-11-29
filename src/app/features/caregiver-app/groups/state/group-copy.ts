@@ -10,6 +10,7 @@ import { formatMoney } from '../../../../core/format/format';
 import { KIND_LABELS as TEAM_KIND_LABELS } from '../../../groups/state/groups-labels';
 
 export { leadersShort } from '../../state/people-format';
+export { scheduleLineOf } from '../../state/event-type';
 
 /** O tipo do encontro, o mesmo nome para a equipe e para o cuidador (docs/20: "Terapia em grupo" é o nome oficial). */
 export const KIND_LABELS: Readonly<Record<ActivityKind, string>> = { ...TEAM_KIND_LABELS };
@@ -52,6 +53,52 @@ export function placeOf(kind: ActivityKind): { enter: string; leave: string; ins
     default:
       return { enter: 'Entrar no grupo', leave: 'Sair do grupo', inside: 'no grupo', left: 'saiu do grupo' };
   }
+}
+
+/** Os textos da folha de sair e do resultado, por situação (docs/22-rodada-ux.md, B.4, linha 7). */
+export interface LeaveCopy {
+  /** O título da folha: "Sair do grupo?". */
+  title: string;
+  /** O que acontece, em uma frase. */
+  effect: string;
+  /** A ação destrutiva, com o nome dela: "Sair do grupo". */
+  confirm: string;
+  /** A ação segura, com o objeto: "Permanecer no grupo". */
+  keep: string;
+  /** O resultado, depois de sair. */
+  done: string;
+}
+
+/**
+ * Sair de um encontro ou da lista de espera. A capacitação não tem vagas: ao sair dela ninguém é promovido e nenhuma
+ * frase fala de vaga (rodada de 27/11/2026, AC-R27-97). Na terapia em grupo a vaga fica disponível para outra pessoa.
+ */
+export function leaveCopy(kind: ActivityKind, waiting: boolean): LeaveCopy {
+  if (waiting) {
+    return {
+      title: 'Sair da lista de espera?',
+      effect: 'Você sai da lista de espera. Você pode entrar novamente quando quiser.',
+      confirm: 'Sair da lista de espera',
+      keep: 'Permanecer na lista',
+      done: 'Você saiu da lista de espera.',
+    };
+  }
+  if (kind === 'training') {
+    return {
+      title: 'Sair da capacitação?',
+      effect: 'Você deixa de participar desta capacitação. Enquanto as inscrições estiverem abertas, você pode se inscrever novamente.',
+      confirm: 'Sair da capacitação',
+      keep: 'Permanecer na capacitação',
+      done: 'Você saiu da capacitação.',
+    };
+  }
+  return {
+    title: 'Sair do grupo?',
+    effect: 'Você deixa de participar e a sua vaga fica disponível para outra pessoa.',
+    confirm: 'Sair do grupo',
+    keep: 'Permanecer no grupo',
+    done: 'Você saiu do grupo. A sua vaga ficou disponível para outra pessoa.',
+  };
 }
 
 /**

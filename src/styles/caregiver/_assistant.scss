@@ -1,0 +1,140 @@
+// =============================================================================
+// Rodada de 27/11/2026, lote B2 (docs/22-rodada-ux.md, seção H): Assistente de ajuda.
+// A ficha de sugestão (`.cg-chip`, que a seção K reaproveita para os filtros) e a conversa (`.cg-chat`): os telefones de
+// emergência fixos no alto, as falas, o cartão de risco e o campo fixo embaixo. Sem animação nenhuma: a tela segue a
+// regra da Ajuda agora. Sem vermelho, sem piscar e sem caixa alta.
+// Tokens novos do UX (0.2) entram por `var(--token, valor)`, como em `_flows.scss`.
+// =============================================================================
+@use '../tokens' as *;
+
+// ---------------------------------------------------------------------------
+// Ficha (sugestão de pergunta): botão em pílula, com contorno de escolha
+// ---------------------------------------------------------------------------
+.cg-app .cg-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cg-target);
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: var(--cg-radius-pill);
+  background: var(--cg-surface);
+  box-shadow: inset 0 0 0 1px var(--cg-border-choice, var(--nx-slate-500));
+  color: var(--cg-heading);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  text-align: left;
+  cursor: pointer;
+  &:hover { box-shadow: inset 0 0 0 2px var(--cg-border-control); }
+}
+
+// ---------------------------------------------------------------------------
+// A conversa
+// ---------------------------------------------------------------------------
+.cg-app .cg-chat-host { display: block; }
+.cg-app .cg-chat { display: grid; gap: 1rem; }
+.cg-app .cg-chat__tools { display: flex; justify-content: flex-end; margin-top: -0.5rem; }
+
+// Telefones de emergência: continuam à vista enquanto a conversa rola (AC-R27-109).
+.cg-app .cg-chat__safety {
+  position: sticky;
+  top: var(--cg-header-h);
+  z-index: var(--z-sticky);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 1.25rem;
+  background: var(--cg-emergency-bg);
+}
+.cg-app .cg-chat__sos {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: 1rem;
+  background: var(--nx-blue-800);
+  color: #ffffff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  .icon { flex: none; }
+  strong { font-size: 1.25rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  &:focus-visible { outline-color: var(--cg-focus-on-dark); outline-offset: -4px; }
+}
+.cg-app .cg-chat__sos-text { display: grid; min-width: 0; }
+.cg-app .cg-chat__sos-hint { font-size: var(--cg-fs-caption); line-height: 1.3; overflow-wrap: anywhere; }
+// Com a letra Grande ou Bem grande, a segunda linha e o ícone saem da tela (continuam no nome acessível do botão).
+.cg-app[data-text='large'] .cg-chat__sos,
+.cg-app[data-text='xlarge'] .cg-chat__sos {
+  .icon,
+  .cg-chat__sos-hint { display: none; }
+}
+
+.cg-app .cg-chat__log { display: grid; gap: 1rem; margin: 0; padding: 0.5rem 0 1rem; list-style: none; outline-offset: 4px; }
+// A fala nova rola para a vista sem ficar atrás dos telefones (em cima) nem do campo e da navegação (embaixo).
+.cg-app .cg-chat__msg {
+  display: grid;
+  gap: 0.25rem;
+  justify-self: start;
+  justify-items: start;
+  max-width: min(34rem, 88%);
+  scroll-margin-top: calc(var(--cg-header-h) + 5.5rem);
+  scroll-margin-bottom: 16rem;
+}
+.cg-app .cg-chat__msg--me { justify-self: end; justify-items: end; }
+// Quem fala vem escrito: o lado e a cor nunca são o único sinal.
+.cg-app .cg-chat__who { color: var(--cg-text-soft); font-size: var(--cg-fs-caption); font-weight: var(--fw-semibold); }
+.cg-app .cg-chat__bubble {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.875rem 1.125rem;
+  border-radius: 0.375rem 1.25rem 1.25rem 1.25rem;
+  background: var(--cg-surface);
+  box-shadow: var(--cg-shadow-1);
+  color: var(--cg-text);
+  font-size: var(--cg-fs-body);
+  overflow-wrap: anywhere;
+  p { margin: 0; }
+}
+.cg-app .cg-chat__bubble--me { border-radius: 1.25rem 0.375rem 1.25rem 1.25rem; background: var(--nx-blue-800); box-shadow: none; color: #ffffff; white-space: pre-wrap; }
+.cg-app .cg-chat__links,
+.cg-app .cg-chat__chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 0; padding: 0; list-style: none; }
+
+// Resposta de risco: o número certo, em destaque, e o botão que abre a folha do número.
+.cg-app .cg-chat__urgent {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  padding: 1.125rem;
+  border-radius: 0.375rem 1.25rem 1.25rem 1.25rem;
+  background: var(--cg-emergency-bg);
+  color: #ffffff;
+  p { margin: 0; }
+  :focus-visible { outline-color: var(--cg-focus-on-dark); }
+}
+.cg-app .cg-chat__urgent-title { font-size: var(--cg-fs-lead); font-weight: 700; line-height: 1.3; }
+.cg-app .cg-chat__urgent-number { font-size: 2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cg-app .cg-chat__urgent .btn { border-color: var(--nx-blue-50); background: var(--nx-blue-50); color: var(--nx-blue-800); }
+
+// O campo, fixo embaixo, acima da barra de navegação (a mesma conta de `.cg-action-bar`).
+.cg-app .cg-chat__composer {
+  position: sticky;
+  bottom: calc(var(--cg-nav-h) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-sticky);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+  margin-inline: calc(var(--cg-gutter) * -1);
+  padding: 0.75rem var(--cg-gutter);
+  border-top: 1px solid var(--cg-border-subtle);
+  background: var(--cg-surface);
+  .field__label,
+  .cg-meta { grid-column: 1 / -1; }
+  .textarea { min-height: 3.5rem; max-height: 8.5rem; border-width: 2px; border-color: var(--cg-border-control); resize: none; }
+  .btn { min-height: 3.5rem; }
+}
+// Sem a barra inferior (sem sessão, tela larga ou teclado aberto), o campo encosta na base.
+.cg-app:not(:has(.cg-nav--bottom)) .cg-chat__composer { bottom: env(safe-area-inset-bottom, 0px); }

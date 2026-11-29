@@ -2,7 +2,10 @@
 // Aplicativo do cuidador (docs/10-cuidador-ux.md, Parte A; contrato em docs/11-cuidador-arquitetura.md).
 // Uma VARIAÇÃO do design system: tudo vale só dentro de `.cg-app` (a raiz do shell do cuidador), mais a entrada
 // (`.cg-door*`) e a confirmação e o toast globais quando `<html data-app="caregiver">`.
-// Só tokens: nenhum hex novo além de `--cg-border-control` (contorno de campo com 4,6:1, pedido do UX).
+// Só tokens. Os hex próprios deste arquivo são: as tintas por seção e do humor (`--cg-sec-*`, `--cg-mood-*`), os fios
+// (`--cg-border`, `--cg-border-subtle`), o contorno de campo `--cg-border-control` (4,6:1) e, desde a rodada de 27/11/2026
+// (docs/22-rodada-ux.md, seção J; docs/22-rodada-dev-c1.md), `--cg-text-soft` e `--cg-ok-fg`, um degrau mais escuros para o
+// texto de leitura chegar a 7:1 sobre as tintas. Todo par de cor é conferido em scripts/check-caregiver-a11y.mjs.
 // Corpo em 18 px, alvo de toque de 48 px ou mais, botão principal de 56 px, foco de 3 px, estados calmos.
 // =============================================================================
 @use 'tokens' as *;
@@ -15,6 +18,8 @@
 // ---------------------------------------------------------------------------
 :root {
   // tint: fundo muito claro do cartão; strong: emblema, faixa e fundo do herói; ink: texto e ícone sobre os dois; solid: anel e marca cheia.
+  // A tinta (`ink`) dá 7:1 ou mais sobre o `strong` da própria seção e é o fundo do TEXTO branco sobre cor cheia (ficha
+  // escolhida, dia e horário escolhidos): de 9,3:1 a 12,1:1. A cor cheia (`solid`) fica para anel, barra e ícone (3:1).
   --cg-sec-base-tint: var(--nx-blue-50);
   --cg-sec-base-strong: var(--nx-blue-100);
   --cg-sec-base-ink: var(--nx-blue-800);
@@ -27,12 +32,12 @@
   // Rotina: verde-sálvia suave
   --cg-sec-rotina-tint: #ecf4ef;
   --cg-sec-rotina-strong: #d3e7db;
-  --cg-sec-rotina-ink: #1f5a3f;
+  --cg-sec-rotina-ink: #1a4f37;
   --cg-sec-rotina-solid: #2f7a57;
   // Cuidar de mim: areia dourada
   --cg-sec-cuidar-tint: #fbf5e4;
   --cg-sec-cuidar-strong: #f3e5bc;
-  --cg-sec-cuidar-ink: #6e520f;
+  --cg-sec-cuidar-ink: #5a4409;
   --cg-sec-cuidar-solid: #8a6812;
   // Rede: azul profundo
   --cg-sec-rede-tint: #e8ecf5;
@@ -42,20 +47,21 @@
   // Mais: neutro
   --cg-sec-mais-tint: #f1eee6;
   --cg-sec-mais-strong: #e4e0d3;
-  --cg-sec-mais-ink: #3f4a56;
+  --cg-sec-mais-ink: #343f4a;
   --cg-sec-mais-solid: #5a6673;
 
   // Humor: cinco cores suaves e frias a quentes, sem vermelho nem laranja (nenhuma é "bom" ou "ruim", o rótulo é a informação).
+  // Cada tinta dá 6:1 ou mais sobre o fundo dela (as iniciais das pessoas de exemplo da Entrada também usam estes pares).
   --cg-mood-1-tint: #e8edf5;
   --cg-mood-1-ink: #44577f;
   --cg-mood-2-tint: #e3eff9;
-  --cg-mood-2-ink: #2d6ea3;
+  --cg-mood-2-ink: var(--nx-blue-700);
   --cg-mood-3-tint: #f6efd9;
-  --cg-mood-3-ink: #7a5c0f;
+  --cg-mood-3-ink: var(--nx-gold-800);
   --cg-mood-4-tint: #e4f2ea;
-  --cg-mood-4-ink: #2a7050;
+  --cg-mood-4-ink: #256546;
   --cg-mood-5-tint: #ddf0e3;
-  --cg-mood-5-ink: #1b6f44;
+  --cg-mood-5-ink: var(--nx-green-700);
 
   // Acento corrente (o padrão é o azul da marca; a seção ou `.cg-sec--*` troca)
   --cg-acc-tint: var(--cg-sec-base-tint);
@@ -152,10 +158,15 @@
   --cg-pad-card: 1.25rem;
   @include up(md) { --cg-gutter: 1.5rem; --cg-pad-card: 1.5rem; }
   @include up(lg) { --cg-gutter: 2rem; --cg-header-h: 4.5rem; }
+  // Folha (`app-cg-sheet`, estilos em caregiver/_flows.scss): ritmo do corpo e as duas larguras de 768 px em diante.
+  --cg-gap-sheet: 1.25rem;
+  --cg-sheet-w-sm: 28rem;
+  --cg-sheet-w-md: 35rem;
 
   // Raios e sombras
   --cg-radius-card: 1.5rem;
   --cg-radius-control: 1rem;
+  --cg-radius-chip: 0.875rem;
   --cg-radius-sheet: 1.5rem 1.5rem 0 0;
   --cg-radius-pill: 62.5rem;
   --cg-shadow-nav: 0 -10px 28px -20px rgb(19 51 80 / 0.4);
@@ -165,32 +176,51 @@
   --cg-surface: var(--nx-slate-0);
   --cg-surface-sunken: var(--nx-paper-200);
   --cg-text: var(--nx-slate-800);
-  --cg-text-soft: var(--nx-slate-700);
+  // Texto secundário: 7:1 ou mais em todos os fundos do aplicativo (branco 10,4; página 9,6; a tinta mais escura, a da Rede, 7,3).
+  --cg-text-soft: #36414c;
   --cg-heading: var(--nx-blue-800);
   --cg-action: var(--nx-blue-700);
   --cg-action-hover: var(--nx-blue-800);
   --cg-action-press: var(--nx-blue-900);
-  --cg-link: var(--nx-blue-700);
+  // Link: 7:1 ou mais sobre branco, página, avisos e tintas (6,9:1 só sobre a tinta forte da Rede, onde o link do herói usa a tinta da seção).
+  --cg-link: var(--nx-blue-800);
+  // `--cg-border` e `--cg-border-subtle` são fios decorativos (1,5:1): nunca o único contorno de um controle.
   --cg-border: #d8d4c8;
   --cg-border-subtle: #e8e5dc;
+  // Contorno de opção e de ficha (escolha única, tamanho da letra, filtro, dia, horário, compromisso): 3,7:1 sobre o cartão e 3,4:1 sobre a página.
+  --cg-border-choice: var(--nx-slate-500);
   --cg-border-control: #6b7783;
   --cg-focus: var(--nx-blue-900);
   --cg-focus-on-dark: #ffffff;
   --cg-gold-line: var(--nx-gold-500);
+  // Texto do selo dourado ("Profissional bem avaliado"): 9,4:1 sobre o dourado claro.
+  --cg-seal-gold-fg: var(--nx-gold-900);
+  // Desabilitado: texto com 5:1 sobre o fundo rebaixado, sem opacidade, e contorno tracejado como segundo sinal (AC-R27-80).
+  --cg-disabled-fg: var(--nx-slate-600);
+  --cg-disabled-bg: var(--nx-paper-200);
 
   // Estados calmos (cada um: fundo, borda, texto, ícone)
   --cg-care-bg: var(--nx-blue-50);   --cg-care-border: var(--nx-blue-200);
   --cg-care-fg: var(--nx-blue-800);  --cg-care-icon: var(--nx-blue-600);
   --cg-soft-bg: var(--nx-paper-200); --cg-soft-border: #d8d4c8;
-  --cg-soft-fg: var(--nx-slate-700); --cg-soft-icon: var(--nx-slate-600);
+  --cg-soft-fg: var(--cg-text-soft); --cg-soft-icon: var(--nx-slate-600);
   --cg-ok-bg: var(--nx-green-50);    --cg-ok-border: var(--nx-green-100);
-  --cg-ok-fg: var(--nx-green-700);   --cg-ok-icon: var(--nx-green-600);
+  --cg-ok-fg: #145236;               --cg-ok-icon: var(--nx-green-600);
   --cg-late-bg: var(--nx-amber-50);  --cg-late-border: var(--nx-amber-100);
-  --cg-late-fg: var(--nx-amber-800); --cg-late-icon: var(--nx-amber-500);
+  --cg-late-fg: var(--nx-amber-800); --cg-late-icon: var(--nx-amber-700);
   --cg-error-bg: var(--nx-red-50);   --cg-error-border: var(--nx-red-100);
   --cg-error-fg: var(--nx-red-800);  --cg-error-icon: var(--nx-red-600);
   --cg-danger-solid: var(--nx-red-600);
   --cg-emergency-bg: var(--nx-blue-900);
+
+  // Os componentes do design system usados aqui dentro acompanham (ajuda de campo, "(opcional)", texto de exemplo, link,
+  // texto desabilitado e contorno de caixa de marcação): as mesmas metas dos tokens `--cg-*`, sem regra por componente.
+  --text-muted: var(--cg-text-soft);
+  --text-placeholder: var(--nx-slate-600);
+  --text-disabled: var(--cg-disabled-fg);
+  --text-link: var(--cg-link);
+  --text-link-hover: var(--cg-action-press);
+  --border-control: var(--cg-border-control);
 
   // Rampa de uma cor só para as faixas da escala (do mais claro ao mais escuro)
   --cg-band-1: var(--nx-blue-100);
@@ -220,8 +250,12 @@
   p { max-inline-size: 66ch; text-wrap: pretty; }
   h1, h2, h3 { text-wrap: balance; overflow-wrap: anywhere; }
   h1, h2 { letter-spacing: -0.012em; }
+  // Superfícies do navegador. Cursor de texto: 7,3:1 sobre o campo. Seleção: o texto fica sempre em azul 900 sobre o
+  // dourado 300 (7,5:1), qualquer que seja a cor original dele; o dourado 300 é o realce mais forte que mantém o texto
+  // escuro em 7:1 e aparece sobre todos os fundos (1,7:1 sobre branco, 1,5:1 sobre o fundo rebaixado do telefone de
+  // contato, que se seleciona com um toque; o dourado 100 de antes dava 1,2:1 e 1,0:1) e sobre o aviso de emergência.
   caret-color: var(--cg-action);
-  ::selection { background: var(--nx-gold-100); color: var(--nx-blue-900); }
+  ::selection { background: var(--nx-gold-300); color: var(--nx-blue-900); }
   a:not([class]) { color: var(--cg-link); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
   .tabular { font-variant-numeric: tabular-nums; }
 
@@ -650,6 +684,17 @@
   --btn-fg: var(--cg-error-fg);
   --btn-bd: var(--cg-error-border);
 }
+// Botão desabilitado (raro: a regra é mostrar o erro no toque, UX F.5). Texto com 5:1 sobre o fundo rebaixado, sem
+// opacidade, e contorno tracejado de 1 px como segundo sinal além da cor (AC-R27-80). Vale para qualquer variante.
+.cg-app .btn[disabled],
+.cg-app .btn[aria-disabled='true'] {
+  border-style: dashed;
+  border-color: var(--cg-border-control);
+  background: var(--cg-disabled-bg);
+  color: var(--cg-disabled-fg);
+  box-shadow: none;
+  transform: none;
+}
 
 .cg-app .cg-link-btn,
 .cg-door .cg-link-btn {
@@ -682,13 +727,36 @@
   font-size: var(--cg-fs-body);
   transition: border-color var(--cg-dur) var(--ease), box-shadow var(--cg-dur-sheet) var(--ease);
   &:hover:not(:disabled) { border-color: var(--cg-text-soft); }
+  // O texto de exemplo vem do reset (`::placeholder`, `--text-placeholder`), que aqui dentro vale 5,9:1 sobre o campo.
+  // Campo desabilitado: sem opacidade (o Safari apaga o texto por conta própria), 5:1 e contorno tracejado.
+  &:disabled {
+    border-style: dashed;
+    border-color: var(--cg-border-control);
+    background-color: var(--cg-disabled-bg);
+    color: var(--cg-disabled-fg);
+    -webkit-text-fill-color: var(--cg-disabled-fg);
+    opacity: 1;
+  }
 }
 .cg-app .textarea { min-height: 8rem; }
 .cg-app .field__label { font-size: var(--cg-fs-body); font-weight: var(--fw-semibold); color: var(--cg-text); }
+// "(opcional)" ao lado do rótulo: o mesmo texto secundário (10,4:1 sobre branco).
+.cg-app .field__label .field__opt { color: var(--cg-text-soft); }
 .cg-app .field__hint { font-size: var(--cg-fs-small); color: var(--cg-text-soft); }
 .cg-app .field { gap: 0.5rem; }
-.cg-app .error-summary { border-radius: var(--cg-radius-control); }
-.cg-app .error-summary__short { margin: 0.25rem 0 0; font-size: var(--cg-fs-small); }
+// Caixa de marcação e opção do design system (`app-checkbox`, a caixa "Comparar" da busca): desabilitada, a caixa fica
+// tracejada e o texto mantém 5:1 ou mais; a chave do design system (`.switch`) deixa de usar opacidade.
+.cg-app .check:has(input:disabled),
+.cg-app .radio:has(input:disabled) { color: var(--cg-disabled-fg); }
+.cg-app .check input:disabled,
+.cg-app .radio input:disabled { border-style: dashed; border-color: var(--cg-border-control); background: var(--cg-disabled-bg); }
+.cg-app .switch input:disabled {
+  opacity: 1;
+  background: var(--cg-disabled-bg);
+  outline: 1px dashed var(--cg-border-control);
+  outline-offset: -1px;
+  &::after { background: var(--cg-disabled-fg); box-shadow: none; }
+}
 
 // Estado vazio (app-empty-state): título serifado, uma frase, uma ação
 .cg-app .empty {
@@ -848,7 +916,7 @@
   gap: 1rem;
   min-height: var(--cg-target-lg);
   padding: 0.75rem 1rem;
-  border: 1px solid var(--cg-border);
+  border: 1px solid var(--cg-border-choice);
   border-radius: var(--cg-radius-control);
   background: var(--cg-surface);
   cursor: pointer;
@@ -886,7 +954,13 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  &[disabled] { cursor: not-allowed; opacity: 0.7; }
+  // Desabilitada: sem opacidade (dava 4,0:1 na dica). O texto vai para `--cg-disabled-fg` (5,9:1 sobre o cartão); o
+  // trilho e o botão desabilitados estão logo abaixo, depois das regras do estado ligado.
+  &[disabled] {
+    cursor: not-allowed;
+    color: var(--cg-disabled-fg);
+    .cg-switch__hint, .cg-switch__state { color: var(--cg-disabled-fg); }
+  }
 }
 .cg-app .cg-switch__text { display: grid; gap: 0.125rem; min-width: 0; }
 .cg-app .cg-switch__label { font-weight: var(--fw-semibold); }
@@ -915,6 +989,10 @@
 }
 .cg-app .cg-switch[aria-checked='true'] .cg-switch__track { background: var(--cg-action); }
 .cg-app .cg-switch[aria-checked='true'] .cg-switch__thumb { transform: translateX(1.5rem); }
+// Desabilitada, ligada ou não: trilho rebaixado com contorno tracejado e botão escuro (5:1 sobre o trilho). A posição do
+// botão e o texto "Ligado" ou "Desligado" continuam dizendo o estado; nada depende só da cor (AC-R27-80).
+.cg-app .cg-switch[disabled] .cg-switch__track { background: var(--cg-disabled-bg); outline: 1px dashed var(--cg-border-control); outline-offset: -1px; }
+.cg-app .cg-switch[disabled] .cg-switch__thumb { background: var(--cg-disabled-fg); color: #ffffff; }
 
 // Humor: 5 colunas com letra Normal e 312 px ou mais (cabe dentro do painel de Hoje no celular); senão, lista de 5 linhas de 56 px. Largura total sempre
 // (CXC-002): sem ela, dentro de uma grade com justify-items: start o contêiner de medida encolhia a zero.
@@ -969,28 +1047,26 @@
 }
 
 .cg-app .cg-rating-pair { display: grid; gap: var(--cg-gap-block); }
-.cg-app .cg-rating { margin: 0; padding: 0; border: 0; min-width: 0; }
-.cg-app .cg-rating__legend { padding: 0; margin-bottom: 0.5rem; font-weight: var(--fw-semibold); }
-.cg-app .cg-rating__scores { display: flex; gap: 0.5rem; }
+// Nota de 1 a 5: aqui fica a base (alvo de 48 px, cores, foco); o bloco da pergunta, a grade das notas, o contorno de
+// 2 px e a nota escolhida estão em caregiver/_flows.scss (UX D).
+.cg-app .cg-rating { margin: 0; border: 0; min-width: 0; }
+.cg-app .cg-rating__legend { padding: 0; font-weight: var(--fw-semibold); }
 .cg-app .cg-rating__score {
   position: relative;
   display: grid;
   place-items: center;
   width: 3rem;
   height: 3rem;
-  border: 1px solid var(--cg-border-control);
   border-radius: 50%;
   background: var(--cg-surface);
   color: var(--cg-heading);
   font-weight: var(--fw-semibold);
   cursor: pointer;
-  transition: background var(--cg-dur) var(--ease);
   &:hover { background: var(--nx-blue-50); }
-  &.is-selected { background: var(--cg-action); border-color: var(--cg-action); color: #fff; box-shadow: 0 8px 18px -10px rgb(35 90 135 / 0.7); }
   &:has(.cg-rating__input:focus-visible) { outline: 3px solid var(--cg-focus); outline-offset: 3px; }
 }
 .cg-app .cg-rating__input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.cg-app .cg-rating__ends { display: flex; justify-content: space-between; max-width: 17rem; margin: 0.25rem 0 0; color: var(--cg-text-soft); font-size: var(--cg-fs-small); }
+.cg-app .cg-rating__ends { display: flex; justify-content: space-between; color: var(--cg-text-soft); font-size: var(--cg-fs-small); }
 
 .cg-app .cg-text-size { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 0.75rem; }
 .cg-app .cg-text-size__legend { padding: 0; margin-bottom: 0.5rem; font-weight: var(--fw-semibold); }
@@ -1003,7 +1079,7 @@
   gap: 0.125rem;
   min-height: var(--cg-target-lg);
   padding: 0.5rem 0.25rem;
-  border: 1px solid var(--cg-border);
+  border: 1px solid var(--cg-border-choice);
   border-radius: var(--cg-radius-control);
   background: var(--cg-surface);
   text-align: center;
@@ -1017,17 +1093,26 @@
 .cg-app .cg-text-size__preview { margin: 0; color: var(--cg-text-soft); }
 
 // ---------------------------------------------------------------------------
-// Remédio ("dei"), bloqueio por plano, etiqueta de plano, evolução
+// Contraste das fichas e opções desenhadas no `styles` da própria página (UX J.2, pares 2 e 15): `.nx-chip` (Conteúdos e
+// Encontros), `.routine-time` (Remédios) e `.nx-cat` (busca da Rede). Lá o único contorno é `--cg-border` (1,5:1) e o
+// texto branco fica sobre a cor cheia (5,2:1). Enquanto elas não passam para a ficha única do kit (`.cg-chip`, UX K.5),
+// a correção mora aqui: `.cg-main` na frente dá a especificidade que vence o estilo encapsulado do componente.
+// Quando o `styles` da página usar `--cg-border-choice` e `--cg-acc-ink`, este bloco sai (docs/22-rodada-dev-c1.md).
+// ---------------------------------------------------------------------------
+.cg-app .cg-main .nx-chip:not([aria-pressed='true']):not(:hover) { border-color: var(--cg-border-choice); }
+.cg-app .cg-main .routine-time:not(.is-selected) { border-color: var(--cg-border-choice); }
+.cg-app .cg-main .nx-chip[aria-pressed='true'] { border-color: var(--cg-acc-ink); background: var(--cg-acc-ink); }
+.cg-app .cg-main .nx-cat[aria-pressed='true'] { background: var(--cg-acc-ink); }
+
+// ---------------------------------------------------------------------------
+// Remédio (a linha da dose), bloqueio por plano, etiqueta de plano, evolução
 // ---------------------------------------------------------------------------
 .cg-app .cg-dose-host { display: block; }
+// A grade (colunas, áreas, espaço e recuo) e a caixa "Administrado" estão em caregiver/_flows.scss (UX A).
 .cg-app .cg-dose {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'icon text time' 'icon text action';
   align-items: center;
-  gap: 0.25rem 0.875rem;
   min-height: 4.5rem;
-  padding: 0.875rem 1rem 0.875rem 0.875rem;
   border: 0;
   border-radius: var(--cg-radius-card);
   background: var(--cg-surface);
@@ -1035,42 +1120,17 @@
   transition: background var(--cg-dur-sheet) var(--ease), box-shadow var(--cg-dur-sheet) var(--ease);
   &.is-given { background: var(--cg-ok-bg); box-shadow: none; }
   &.is-late { box-shadow: inset 0 0 0 1px var(--cg-late-border), var(--cg-shadow-1); }
-  @include up(sm) {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: 'icon text time action';
-  }
 }
 .cg-app .cg-dose__icon { grid-area: icon; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--cg-acc-strong); color: var(--cg-acc-ink); transition: background var(--cg-dur-sheet) var(--ease); }
-.cg-app .cg-dose.is-given .cg-dose__icon { background: var(--cg-ok-icon); color: #ffffff; }
-// O check de "dado": o traço se desenha e o emblema "pula" quando a pessoa acaba de marcar (nunca ao abrir a tela).
-.cg-app .cg-dose__check {
-  width: 1.5rem;
-  height: 1.5rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-}
-.cg-app .cg-dose__icon.is-popping { animation: cg-pop 360ms var(--ease) backwards; }
-.cg-app .cg-dose__icon.is-popping .cg-dose__check path { animation: cg-draw 380ms var(--ease) 140ms backwards; }
 .cg-app .cg-dose__text { grid-area: text; display: grid; gap: 0.125rem; min-width: 0; }
 .cg-app .cg-dose__name { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .cg-app .cg-dose__dosage { color: var(--cg-text-soft); font-size: var(--cg-fs-small); }
 .cg-app .cg-dose__time { grid-area: time; font-variant-numeric: tabular-nums; font-weight: var(--fw-semibold); text-align: right; }
-.cg-app .cg-dose__action { grid-area: action; justify-self: end; min-width: 5.5rem; min-height: var(--cg-target); }
-// Neutro por padrão ("Ainda não anotado"); o âmbar só entra na primeira linha em atraso da tela (CXC-005).
+// Neutro por padrão ("Ainda não registrado"); o âmbar só entra na primeira linha em atraso da tela (CXC-005).
 .cg-app .cg-dose__state { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--cg-text-soft); font-size: var(--cg-fs-small); font-weight: var(--fw-semibold); .icon { color: var(--cg-soft-icon); } }
-.cg-app .cg-dose__state--ok { color: var(--cg-ok-fg); .icon { color: var(--cg-ok-icon); } }
 .cg-app .cg-dose__state--late { color: var(--cg-late-fg); .icon { color: var(--cg-late-icon); } }
-// "Desfazer": link pequeno embaixo do texto, longe do lugar do "Dei" (CXC-008).
-.cg-app .cg-dose__undo { justify-self: start; margin-inline-start: -0.5rem; margin-block: -0.25rem; }
-// Variante grande, "por pessoa" de quem tem pouca familiaridade digital (UX C6, o João): hora em 22 px e Dei de 96 px.
+// Variante grande, "por pessoa" de quem tem pouca familiaridade digital (UX C6, o João): hora em 22 px.
 .cg-app .cg-dose--large .cg-dose__time { font-size: calc(1.375rem * var(--cg-zoom)); }
-.cg-app .cg-dose--large .cg-dose__action { min-width: 6rem; }
-.cg-app .cg-dose--large .cg-dose__action.btn { min-height: var(--cg-target-lg); }
 
 .cg-app .cg-plan-lock { display: grid; gap: 0.5rem; justify-items: start; }
 .cg-app .cg-plan-lock__text { margin: 0; }
@@ -1160,13 +1220,14 @@
 .cg-app .cg-trend__tag { grid-column: 1 / -1; justify-self: start; padding: 0 0.5rem; border-radius: var(--cg-radius-pill); background: var(--brand-soft); color: var(--cg-heading); font-size: var(--cg-fs-caption); font-weight: var(--fw-semibold); }
 
 // ---------------------------------------------------------------------------
-// Folha de baixo, "Como falar com a gente" e aviso de emergência
+// Folha de baixo, "Fale conosco" e aviso de emergência
 // ---------------------------------------------------------------------------
 .cg-app .cg-sheet-host { display: contents; }
+// Aqui fica a superfície da folha (na base da tela; de 768 px em diante, no centro). A anatomia (cabeçalho com fechar,
+// corpo que rola, rodapé fixo), a altura máxima e as larguras `--cg-sheet-w-sm` e `-md` estão em caregiver/_flows.scss (UX B).
 .cg-app .cg-sheet {
   width: 100%;
   max-width: none;
-  max-height: 90dvh;
   margin: auto 0 0;
   padding: 0;
   border: 0;
@@ -1174,32 +1235,24 @@
   background: var(--cg-surface);
   color: var(--cg-text);
   box-shadow: var(--shadow-4);
-  overflow: auto;
   &::backdrop { background: rgb(11 34 56 / 0.5); }
   &[open] { animation: cg-sheet-in var(--cg-dur-sheet) var(--ease) both; }
   @include up(md) {
-    width: min(35rem, calc(100vw - 3rem));
-    max-height: calc(100dvh - 3rem);
     margin: auto;
     border-radius: var(--cg-radius-card);
-    &[open] { animation: none; }
   }
 }
 @keyframes cg-sheet-in { from { transform: translateY(2rem); opacity: 0; } }
-.cg-app .cg-sheet__panel { display: grid; gap: 1rem; padding: 0.75rem var(--cg-pad-card) calc(var(--cg-pad-card) + env(safe-area-inset-bottom, 0px)); }
-.cg-app .cg-sheet__handle { justify-self: center; width: 2.5rem; height: 4px; border-radius: 2px; background: var(--cg-border-control); @include up(md) { display: none; } }
+.cg-app .cg-sheet__handle { background: var(--cg-border-control); @include up(md) { display: none; } }
 .cg-app .cg-sheet__title { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: var(--cg-fs-h2); outline: none; }
-.cg-app .cg-sheet__body { display: grid; gap: 1rem; }
-.cg-app .cg-sheet__actions { display: grid; gap: var(--cg-gap-stack); .btn { width: 100%; } &:empty { display: none; } }
+.cg-app .cg-sheet__body { display: grid; }
 
 .cg-app .cg-contact__lead { margin: 0; color: var(--cg-text-soft); }
 .cg-app .cg-contact__list { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
-.cg-app .cg-contact__item { display: flex; gap: 1rem; padding: 1rem 1.125rem; border: 0; border-radius: var(--cg-radius-card); background: var(--cg-surface-sunken); }
-.cg-app .cg-contact__icon { display: grid; place-items: center; flex-shrink: 0; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--brand-soft); color: var(--cg-heading); }
+.cg-app .cg-contact__item { border: 0; background: var(--cg-surface-sunken); }
 .cg-app .cg-contact__text { display: grid; gap: 0.25rem; min-width: 0; justify-items: start; }
 .cg-app .cg-contact__text p { margin: 0; }
 .cg-app .cg-contact__name { font-weight: var(--fw-semibold); }
-.cg-app .cg-contact__tag { display: inline-block; margin-inline-start: 0.5rem; padding: 0 0.5rem; border-radius: var(--cg-radius-pill); background: var(--brand-soft); color: var(--cg-heading); font-size: var(--cg-fs-caption); }
 .cg-app .cg-contact__answer { color: var(--cg-text-soft); font-size: var(--cg-fs-small); }
 .cg-app .cg-contact__closed { color: var(--cg-soft-fg); font-size: var(--cg-fs-small); font-weight: var(--fw-semibold); }
 .cg-app .cg-contact__value { font-size: 1.75rem; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; color: var(--cg-heading); overflow-wrap: anywhere; user-select: all; }
@@ -1291,7 +1344,8 @@
 }
 .cg-door__text { flex: 1; min-width: 0; display: grid; gap: 0.125rem; }
 .cg-door__name { font-weight: var(--fw-semibold); font-size: calc(1.0625rem * var(--cg-door-zoom, 1)); overflow-wrap: anywhere; }
-.cg-door__blurb { color: var(--text-muted); font-size: calc(1rem * var(--cg-door-zoom, 1)); line-height: 1.4; }
+// A frase da pessoa de exemplo fica sobre o fundo papel fixo da linha (`_vida.scss`): cinza 700, 8,3:1 (era 5,4:1).
+.cg-door__blurb { color: var(--nx-slate-700); font-size: calc(1rem * var(--cg-door-zoom, 1)); line-height: 1.4; }
 .cg-door__plan { justify-self: start; margin-top: 0.125rem; }
 .cg-door__actions { display: grid; gap: 0.75rem; @include up(md) { display: flex; flex-wrap: wrap; align-items: center; } }
 .cg-door__actions .btn { min-height: 3.5rem; padding-inline: 1.75rem; border-radius: var(--radius-pill); @include down(md) { width: 100%; } }

@@ -34,6 +34,9 @@ export type EnrollOutcome =
 /** Mensagem do domínio quando o plano não inclui a terapia em grupo. A tela do cuidador não a mostra (regra de exibição 1). */
 export const GROUP_THERAPY_PLAN_BLOCKED = 'A terapia em grupo faz parte dos planos Cuida e Sustenta.';
 
+/** A frase de quem tenta entrar sem marcar a caixa do contrato de sigilo: é erro do campo, e a tela a mostra junto da caixa. */
+export const CONTRACT_NOT_ACCEPTED_TEXT = 'Marque a caixa para confirmar que você leu o contrato de sigilo.';
+
 /**
  * Encontros vistos pelo cuidador (docs/20-regras-planos-v2.md; RN-GRP-03, 09, 13, 17, RN-PLN-19). O miolo das vagas, da
  * lista de espera, das cotas e da perda de acesso por plano é do `GroupMembershipService`; aqui ficam a leitura "como o
@@ -189,7 +192,7 @@ export class CaregiverActivitiesService {
       return { ok: false, error: 'Este encontro já começou. As inscrições estão encerradas.' };
     }
     if (!options.contractAccepted) {
-      return { ok: false, error: 'Marque a caixa para confirmar que você leu o contrato de sigilo.' };
+      return { ok: false, error: CONTRACT_NOT_ACCEPTED_TEXT };
     }
     const full = standing.full;
     const offer = standing.offer;

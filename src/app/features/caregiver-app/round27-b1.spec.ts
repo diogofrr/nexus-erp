@@ -110,6 +110,8 @@ describe('Rodada de 27/11/2026, lote B1', () => {
         '/cuidador/mais/guia/perguntas',
         '/cuidador/mais/privacidade',
         '/cuidador/ajuda-agora',
+        // Lote B2: o Assistente de ajuda vale para todos os planos e não cita a Rede (resposta 5 do líder ao UX).
+        '/cuidador/ajuda-agora/assistente',
       ];
       for (const url of urls) {
         const app = await bootCaregiverApp(LIVRE, { url, layout: 'drawer' });

@@ -234,6 +234,7 @@
     &:checked { background: var(--brand); }
     &:checked::after { transform: translateX(1rem); }
     &:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    // No aplicativo do cuidador o desabilitado não usa opacidade (AC-R27-80): `.cg-app .switch input:disabled`, em _caregiver.scss.
     &:disabled { opacity: 0.45; cursor: not-allowed; }
   }
 }

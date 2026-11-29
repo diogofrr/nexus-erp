@@ -239,7 +239,10 @@ export function changeCopy(quote: ChangeQuote, priceOf: (plan: PlanId) => string
 /** As chaves das linhas que o quadro já mostra como cota (para os destaques do quadro não repetirem). */
 const QUOTA_KEYS = new Set(['individual_session', 'group_therapy', 'trainings']);
 
-/** Os destaques do quadro de comparação: os `count` primeiros que NÃO são cota (as cotas têm linhas próprias). */
-export function boardPerks(planId: PlanId, count = 3): Perk[] {
+/**
+ * Os destaques do quadro de comparação: os `count` primeiros que NÃO são cota (as cotas têm linhas próprias). São 4 para a
+ * Rede credenciada aparecer nas colunas do Essencial, do Cuida e do Sustenta (AC-R27-128, QA-R27-01); o Livre não tem Rede.
+ */
+export function boardPerks(planId: PlanId, count = 4): Perk[] {
   return planLines(planId).filter((l) => !QUOTA_KEYS.has(l.key)).slice(0, count);
 }

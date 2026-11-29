@@ -33,9 +33,23 @@ describe('Conversar com um psicólogo: sempre há horário (agenda recorrente)',
 
     for (const format of ['On-line', 'No espaço de coworking', 'Em casa']) {
       await click(q('[data-role="start-booking"]'));
-      await click(all('[data-role="formats"] .cg-row').find((r) => text(r.querySelector('.cg-row__title')) === format));
+      await click(all('[data-role="formats"] .cg-format__card').find((c) => text(c.querySelector('.cg-format__title')) === format));
+      // O passo mostra os dias com horário; escolhido um dia, aparecem os horários dele.
+      expect(all('[data-role="day"]').length, format).toBeGreaterThan(0);
+      await click(all('[data-role="day"]')[0]);
       expect(all('[data-role="slot"]').length, format).toBeGreaterThan(0);
-      expect(text(q('main')), format).not.toContain('Sem horários nesse formato');
+      expect(text(q('main')), format).not.toContain('Não há horários neste formato');
+      // As 7 pessoas aparecem como opção de "Com quem", pelo nome completo (rodada de 27/11/2026, ponto 1).
+      expect(all('[data-role="who-filter"] option').map(text), format).toEqual([
+        'Qualquer pessoa da equipe',
+        'Gustavo Medeiros',
+        'Isabelle Ramos',
+        'Jessica Rosa',
+        'João Eduardo',
+        'Luzia Luzdalma',
+        'Maria José',
+        'Marina Gomes',
+      ]);
       await app.router.navigateByUrl('/cuidador/hoje');
       await app.router.navigateByUrl('/cuidador/cuidar-de-mim/atendimento');
       await settleCaregiver(app.fixture);

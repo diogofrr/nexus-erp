@@ -245,6 +245,49 @@ import { CgTrendComponent, CgTrendItem } from '../cg-trend.component';
       <div class="cg-stack cg-stack--tight"><app-cg-emergency-note /><app-cg-emergency-note variant="full" /></div>
     </section>
 
+    <section class="cg-section"><h2 class="cg-section__title">Dia, horário e ficha de sugestão</h2>
+      <!-- Marcar conversa (docs/22-rodada-ux.md, C.4): o dia em faixa de fichas e os horários por pessoa e por período. O cabeçalho de passo (app-cg-steps) leva o h1 da tela e por isso não entra neste catálogo. -->
+      <fieldset class="cg-days">
+        <legend class="cg-days__legend">Dia</legend>
+        <div class="cg-days__list">
+          @for (day of kitDays; track day.num) {
+            <label class="cg-day" [class.is-selected]="kitDay() === day.num">
+              <input class="cg-day__input" type="radio" name="kit-day" [checked]="kitDay() === day.num" [attr.aria-label]="day.aria" (change)="kitDay.set(day.num)" />
+              @if (kitDay() === day.num) {
+                <svg class="cg-day__check" appIcon="check" size="sm"></svg>
+              }
+              <span class="cg-day__dow" aria-hidden="true">{{ day.dow }}</span>
+              <span class="cg-day__num" aria-hidden="true">{{ day.num }}</span>
+              <span class="cg-day__mon" aria-hidden="true">nov</span>
+            </label>
+          }
+        </div>
+      </fieldset>
+      <fieldset class="cg-times">
+        <legend class="cg-times__legend">Horários de quinta-feira, 5 de novembro</legend>
+        <section class="cg-times__who" aria-labelledby="kit-times-name">
+          <h3 class="cg-times__name" id="kit-times-name">Pessoa de Exemplo</h3>
+          <div class="cg-times__row">
+            <p class="cg-times__period" id="kit-times-am"><svg appIcon="sunrise" size="sm"></svg>Manhã</p>
+            <div class="cg-times__grid" role="group" aria-labelledby="kit-times-name kit-times-am">
+              @for (time of kitTimes; track time) {
+                <label class="cg-time" [class.is-selected]="kitTime() === time">
+                  <input class="cg-time__input" type="radio" name="kit-time" [checked]="kitTime() === time" [attr.aria-label]="time + ', com Pessoa de Exemplo'" (change)="kitTime.set(time)" />
+                  <span class="cg-time__text" aria-hidden="true">
+                    @if (kitTime() === time) {
+                      <svg appIcon="check" size="sm"></svg>
+                    }
+                    {{ time }}
+                  </span>
+                </label>
+              }
+            </div>
+          </div>
+        </section>
+      </fieldset>
+      <p class="cg-tags"><button type="button" class="cg-chip">Registrar um remédio</button><button type="button" class="cg-chip">Adicionar um compromisso</button></p>
+    </section>
+
     <section class="cg-section"><h2 class="cg-section__title">Folha: leitura, formulário e confirmação</h2>
       <div class="cg-actions">
         <button type="button" class="btn" (click)="readOpen.set(true)">Abrir uma leitura</button>
@@ -288,6 +331,14 @@ export class CaregiverKitPageComponent {
   protected readonly remind = signal(true);
   protected readonly quality = signal<CgRatingValue | null>(null);
   protected readonly punctuality = signal<CgRatingValue | null>(null);
+  protected readonly kitDays = [
+    { dow: 'amanhã', num: '5', aria: 'amanhã, quinta-feira, 5 de novembro, 3 horários' },
+    { dow: 'sex', num: '6', aria: 'sexta-feira, 6 de novembro, 2 horários' },
+    { dow: 'seg', num: '9', aria: 'segunda-feira, 9 de novembro, 4 horários' },
+  ];
+  protected readonly kitDay = signal('5');
+  protected readonly kitTimes = ['08:00', '09:00', '10:00'];
+  protected readonly kitTime = signal<string | null>('09:00');
   protected readonly sheetOpen = signal(false);
   protected readonly readOpen = signal(false);
   protected readonly formOpen = signal(false);

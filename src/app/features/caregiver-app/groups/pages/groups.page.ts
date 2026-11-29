@@ -1,21 +1,23 @@
 import { activityName } from '../../../../core/rules/activity-labels';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Clock } from '../../../../core/clock/clock.service';
 import { timeOf } from '../../../../core/clock/date-utils';
 import { Database } from '../../../../core/data/database';
 import { formatDate } from '../../../../core/format/format';
-import { CaregiverActivitiesService, ActivityStanding } from '../../../../core/groups/caregiver-activities.service';
+import { CONTRACT_NOT_ACCEPTED_TEXT, CaregiverActivitiesService, ActivityStanding } from '../../../../core/groups/caregiver-activities.service';
 import { Activity, ActivityKind, ISODateTime } from '../../../../core/models';
 import { PageChromeService } from '../../../../layout/state/page-chrome.service';
 import { IconComponent, IconName } from '../../../../shared/ui/display/icon.component';
 import { CheckboxComponent } from '../../../../shared/ui/forms/checkbox.component';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
+import { failureText } from '../../state/copy-feedback';
 import { relativeDateTime } from '../../state/day-format';
 import { activityFormatLabel } from '../../state/format-labels';
 import { CgEmptyComponent } from '../../ui/cg-empty.component';
 import { CgEventBadgeComponent } from '../../ui/cg-event-badge.component';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgIllustrationName } from '../../ui/cg-illustration.component';
 import { CgNoteComponent, CgNoteVariant } from '../../ui/cg-note.component';
@@ -32,10 +34,12 @@ import {
   KIND_TEXT,
   leaderLine,
   leadersShort,
+  leaveCopy,
   offerLine,
   paidDetail,
   placeOf,
   roomAccessibility,
+  scheduleLineOf,
   seatsText,
 } from '../state/group-copy';
 
@@ -57,8 +61,10 @@ interface ActivityCard {
   seats: string;
   /** "Incluída no seu plano", "Avulsa: R$ 45,00" ou nada. */
   offer: string | null;
-  /** "Com Marina Gomes": quem conduz (na terapia em grupo, a pessoa da equipe de psicologia). */
+  /** "Com Enf. Priscila Gouveia": quem conduz a capacitação. Na terapia em grupo o nome já está no título. */
   leader: string | null;
+  /** "Quartas às 16:00": a linha de dia e hora da turma de terapia em grupo (AC-R27-86); `null` na capacitação. */
+  schedule: string | null;
 }
 
 interface KindSection {
@@ -83,6 +89,8 @@ interface ActivityDetail {
   character: string;
   characterText: string;
   about: string;
+  /** "Quartas às 16:00": o que distingue esta turma de terapia das outras de mesmo nome base. `null` na capacitação. */
+  schedule: string | null;
   meetings: string[];
   format: string;
   room: { name: string; address: string; access: string } | null;
@@ -103,20 +111,27 @@ interface Banner {
 /**
  * Encontros (docs/20-regras-planos-v2.md; UX C10, `/cuidador/cuidar-de-mim/grupos`). A programação organizada por tipo, cada um
  * em uma seção com título, ícone e cor próprios, nesta ordem: Minhas inscrições, Capacitações e
- * Terapia em grupo. Filtro por tipo quando há mais de um. Cada cartão: o tipo (selo), data e hora, local (on-line ou coworking),
- * vagas ou "Lista de espera" e, na capacitação, "Incluída no seu plano" ou o valor avulso. O detalhe abre em folha de tela cheia
- * com `?atividade=` (S-21).
+ * Terapia em grupo. Filtro por tipo quando há mais de um. Cada cartão: o tipo (selo), data e hora, local (on-line ou coworking)
+ * e "Incluída no seu plano" ou o valor avulso. O detalhe abre em folha de tela cheia com `?atividade=` (S-21).
  *
+ * - **Rodada de 27/11/2026, ponto 8**: a terapia em grupo não tem tema nem rótulo de tema. O nome é "Terapia em grupo com
+ *   {quem conduz}" (`activityName`) e a linha de dia e hora ("Quartas às 16:00", `activityScheduleLine`) distingue as turmas
+ *   no cartão, em Minhas inscrições e no detalhe.
+ * - **Ponto 9**: a capacitação não tem vagas, lotação nem lista de espera: nem a linha "Vagas", nem "Lista de espera", nem
+ *   frase de vaga ao sair. A terapia em grupo CONTINUA com vagas (turma pequena) e fila com a posição à vista (S-20).
  * - **Regra de exibição 2 do dono**: o que o plano não dá acesso NÃO aparece (nem como vitrine, nem com cadeado). Livre e
  *   Essencial veem capacitações; Cuida e Sustenta veem tudo. A seção "Terapia em grupo" só existe para eles.
- * - A ação principal é **Quero participar**; ela abre a folha do contrato de sigilo (aceite com data e hora, RN-GRP-09). Lotado,
- *   vira **Entrar na lista de espera** (S-20: a posição é visível). A capacitação incluída e a terapia em grupo consomem a cota
+ * - A ação principal é **Participar**; ela abre a folha do contrato de sigilo (aceite com data e hora, RN-GRP-09). Com a
+ *   turma de terapia lotada, vira **Entrar na lista de espera**. A capacitação incluída e a terapia em grupo consomem a cota
  *   do mês; a avulsa diz o valor por encontro antes de entrar (pagamento simulado, sem campo de cartão).
+ * - As duas folhas seguem a anatomia única (docs/22-rodada-ux.md, B.4, linhas 6 e 7): o contrato é formulário ("Cancelar"),
+ *   com a caixa "Li e aceito" como último item e o erro de campo junto dela (o botão nunca fica desabilitado); sair é
+ *   confirmação, com a ação segura de nome próprio ("Permanecer no grupo") e o foco inicial nela.
  * - Nada aqui nasce de pontuação, faixa ou alerta, e nenhum texto promete resultado (RN-PLN-19).
  */
 @Component({
   selector: 'app-cg-groups-page',
-  imports: [RouterLink, IconComponent, CheckboxComponent, CgEmptyComponent, CgEventBadgeComponent, CgHeroComponent, CgNoteComponent, CgRowComponent, CgSealComponent, CgSectionComponent, CgSheetComponent],
+  imports: [RouterLink, IconComponent, CheckboxComponent, CgEmptyComponent, CgEventBadgeComponent, CgFieldErrorComponent, CgHeroComponent, CgNoteComponent, CgRowComponent, CgSealComponent, CgSectionComponent, CgSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -146,11 +161,13 @@ interface Banner {
       .nx-fact__icon { display: grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem; border-radius: 50%; background: var(--cg-acc-strong); color: var(--cg-acc-ink); }
       .nx-block { display: block; }
       .nx-stamp { margin: 0; color: var(--cg-ok-fg); font-weight: var(--fw-semibold); }
+      .nx-accept { display: grid; gap: 0.5rem; }
+      .nx-schedule { color: var(--cg-heading); font-weight: var(--fw-semibold); }
     `,
   ],
   template: `
     @if (detail(); as d) {
-      <app-cg-hero [title]="d.name" [illustration]="d.look.art" backLink="/cuidador/cuidar-de-mim/grupos" backLabel="Encontros" />
+      <app-cg-hero [title]="d.name" [description]="d.schedule ?? undefined" [illustration]="d.look.art" backLink="/cuidador/cuidar-de-mim/grupos" backLabel="Encontros" />
       <div class="cg-stack">
         @if (banner(); as b) {
           <app-cg-note [variant]="b.variant" data-role="result">{{ b.text }}</app-cg-note>
@@ -214,13 +231,13 @@ interface Banner {
           @case ('enrolled') {
             <app-cg-note variant="ok" data-role="standing">
               Você está {{ d.place.inside }}.
-              <button cgNoteActions type="button" class="cg-link-btn" (click)="leaveOpen.set(true)">{{ d.place.leave }}</button>
+              <button cgNoteActions type="button" class="cg-link-btn" (click)="openLeave()">{{ d.place.leave }}</button>
             </app-cg-note>
           }
           @case ('waitlist') {
             <app-cg-note variant="soft" icon="hourglass" data-role="standing">
-              Você está na lista de espera, posição {{ waitlistPosition() }}. Avisamos quando abrir uma vaga.
-              <button cgNoteActions type="button" class="cg-link-btn" (click)="leaveOpen.set(true)">Sair da lista</button>
+              Você está na lista de espera, na posição {{ waitlistPosition() }}. A Nexus avisa você quando uma vaga for aberta.
+              <button cgNoteActions type="button" class="cg-link-btn" (click)="openLeave()">Sair da lista de espera</button>
             </app-cg-note>
           }
           @case ('in_progress') {
@@ -229,13 +246,14 @@ interface Banner {
           @case ('can_join') {
             <div class="cg-action-bar">
               <button type="button" class="btn btn--primary" data-role="join" (click)="openJoin()">
-                {{ canJoinFull() ? 'Entrar na lista de espera' : 'Quero participar' }}
+                {{ canJoinFull() ? 'Entrar na lista de espera' : 'Participar' }}
               </button>
             </div>
           }
         }
       </div>
 
+      <!-- Contrato de sigilo (formulário): a caixa "Li e aceito" é o último item do corpo, com o erro de campo junto dela -->
       <app-cg-sheet heading="Contrato de sigilo do grupo" [(open)]="joinOpen">
         <p data-role="confidentiality">{{ d.activity.confidentialityText }}</p>
         @if (d.paid; as paid) {
@@ -245,37 +263,43 @@ interface Banner {
         }
         @if (canJoinFull()) {
           <app-cg-note variant="soft" icon="hourglass" data-role="queue">
-            Você entra na posição {{ joinPosition() }}. Se abrir uma vaga, você entra automaticamente e a gente avisa.
+            Você entra na posição {{ joinPosition() }} da lista de espera. Se uma vaga for aberta, a sua inscrição é feita
+            automaticamente e a nossa equipe avisa você.
           </app-cg-note>
         }
-        <app-checkbox [checked]="accepted()" (checkedChange)="onAccept($event)">
-          Li e aceito o contrato de sigilo do grupo
-        </app-checkbox>
-        @if (acceptedAt(); as stamp) {
-          <p class="nx-stamp" data-role="stamp">{{ stampText(stamp) }}</p>
-        }
+        <div class="nx-accept" data-role="accept">
+          <app-checkbox [checked]="accepted()" (checkedChange)="onAccept($event)">
+            Li e aceito o contrato de sigilo do grupo
+          </app-checkbox>
+          @if (acceptError(); as problem) {
+            <app-cg-field-error errorId="grp-accept-error" role="alert" data-role="accept-error">{{ problem }}</app-cg-field-error>
+          }
+          @if (acceptedAt(); as stamp) {
+            <p class="nx-stamp" data-role="stamp">{{ stampText(stamp) }}</p>
+          }
+        </div>
         @if (joinError(); as error) {
-          <app-cg-note variant="error" data-role="join-error">{{ error }}</app-cg-note>
+          <app-cg-note cgSheetStatus variant="error" compact><span data-role="join-error">{{ error }}</span></app-cg-note>
         }
         <ng-container cgSheetActions>
           <button type="button" class="btn btn--primary" data-role="confirm-join" (click)="confirmJoin(d.activity)">
             {{ canJoinFull() ? 'Entrar na lista de espera' : d.place.enter }}
           </button>
-          <button type="button" class="cg-link-btn" (click)="closeJoin()">Voltar</button>
+          <button type="button" class="cg-link-btn" data-role="cancel-join" (click)="closeJoin()">Cancelar</button>
         </ng-container>
       </app-cg-sheet>
 
-      <app-cg-sheet [heading]="d.standing.kind === 'waitlist' ? 'Sair da lista de espera?' : d.place.leave + '?'" [(open)]="leaveOpen" initialFocus="safe-action">
-        @if (d.standing.kind === 'waitlist') {
-          <p>Você sai da lista de espera. Você pode entrar de novo quando quiser.</p>
-        } @else {
-          <p>Você deixa de participar. A sua vaga volta para outra pessoa.</p>
+      <!-- Sair (confirmação): a ação segura tem nome próprio e recebe o foco inicial -->
+      <app-cg-sheet [heading]="leave().title" size="sm" initialFocus="safe-action" [(open)]="leaveOpen">
+        <p data-role="leave-effect">{{ leave().effect }}</p>
+        @if (leaveError(); as error) {
+          <app-cg-note cgSheetStatus variant="error" compact><span data-role="leave-error">{{ error }}</span></app-cg-note>
         }
         <ng-container cgSheetActions>
           <button type="button" class="btn btn--danger-quiet" data-role="confirm-leave" (click)="confirmLeave(d.activity)">
-            {{ d.standing.kind === 'waitlist' ? 'Sair da lista' : d.place.leave }}
+            {{ leave().confirm }}
           </button>
-          <button type="button" class="cg-link-btn" (click)="leaveOpen.set(false)">Voltar</button>
+          <button type="button" class="cg-link-btn" data-role="keep" (click)="leaveOpen.set(false)">{{ leave().keep }}</button>
         </ng-container>
       </app-cg-sheet>
     } @else {
@@ -289,7 +313,7 @@ interface Banner {
       }
 
       @if (sections().length === 0 && mine().length === 0) {
-        <app-cg-empty illustration="group" [headingLevel]="2" title="Ainda não há encontros neste mês" text="A programação é montada todo mês. Volte em breve." />
+        <app-cg-empty illustration="group" [headingLevel]="2" title="Ainda não há encontros neste mês" text="A programação é definida a cada mês. Consulte novamente em breve." />
       } @else {
         @if (filterKinds().length > 1) {
           <ul class="nx-chips" data-role="filter" aria-label="Filtrar por tipo">
@@ -327,6 +351,10 @@ interface Banner {
                           <app-cg-event-badge [type]="card.kind" size="sm" />
                           <app-cg-seal tone="neutral">{{ card.character }}</app-cg-seal>
                         </p>
+                        @if (card.schedule; as schedule) {
+                          <!-- A linha de dia e hora distingue as turmas de terapia, que têm o mesmo nome base (AC-R27-86). -->
+                          <p class="nx-meta nx-schedule" data-role="card-schedule"><svg appIcon="calendar-clock" size="sm"></svg>{{ schedule }}</p>
+                        }
                         @if (card.leader; as leader) {
                           <p class="nx-meta nx-leader" data-role="card-leader"><svg appIcon="user-round" size="sm"></svg>{{ leader }}</p>
                         }
@@ -354,6 +382,7 @@ export class GroupsPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly chrome = inject(PageChromeService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly activities = inject(CaregiverActivitiesService);
   protected readonly ctx = inject(CaregiverContextService);
 
@@ -391,6 +420,7 @@ export class GroupsPage {
       return [];
     }
     const today = this.clock.today();
+    const now = this.clock.now();
     const planId = this.ctx.planId();
     const mineIds = new Set(this.mine().map((row) => row.id));
     return this.activities
@@ -409,7 +439,9 @@ export class GroupsPage {
           format: activityFormatLabel(a.mode),
           seats: this.seatsLine(a),
           offer: offerLine(a.kind, this.activities.offerFor(id, a), planId),
-          leader: leadersShort(a.leaders),
+          // Na terapia em grupo quem conduz já está no nome: a linha "Com ..." fica só para a capacitação.
+          leader: a.kind === 'group_therapy' ? null : leadersShort(a.leaders),
+          schedule: scheduleLineOf(a, now),
         };
       });
   });
@@ -427,21 +459,25 @@ export class GroupsPage {
   protected readonly mine = computed<MineRow[]>(() => {
     const id = this.ctx.caregiverId();
     const today = this.clock.today();
+    const now = this.clock.now();
     return id
       ? this.activities.myEnrollments(id).map(({ activity, enrollment }) => {
           const next = this.activities.nextMeeting(activity);
-          const leader = leadersShort(activity.leaders);
+          const standing = this.activities.standingOf(id, activity);
           const when =
-            enrollment.status === 'waitlist'
-              ? `Você está na lista de espera, posição ${enrollment.waitlistPosition ?? 1}.`
+            standing.kind === 'waitlist'
+              ? `Você está na lista de espera, na posição ${standing.position}.`
               : next
                 ? `Próximo encontro: ${relativeDateTime(next.startAt, today)}`
                 : 'Sem encontros marcados';
+          // Terapia em grupo: a linha de dia e hora vem primeiro (o nome de quem conduz já está no título). Capacitação: quem conduz.
+          const schedule = scheduleLineOf(activity, now);
+          const leader = activity.kind === 'group_therapy' ? null : leadersShort(activity.leaders);
           return {
             id: activity.id,
             kind: activity.kind,
             title: activityName(activity),
-            line: !leader ? when : enrollment.status === 'waitlist' ? `${when} ${leader}.` : `${when} · ${leader.replace(/^Com /, 'com ')}`,
+            line: schedule ? `${schedule} · ${when}` : leader ? `${when} · ${leader.replace(/^Com /, 'com ')}` : when,
           };
         })
       : [];
@@ -469,6 +505,7 @@ export class GroupsPage {
       character: CHARACTER_LABELS[activity.character],
       characterText: CHARACTER_TEXT[activity.character],
       about: KIND_TEXT[activity.kind],
+      schedule: scheduleLineOf(activity, this.clock.now()),
       meetings: [...activity.meetings]
         .sort((a, b) => a.startAt.localeCompare(b.startAt))
         .map((m) => relativeDateTime(m.startAt, today)),
@@ -518,8 +555,18 @@ export class GroupsPage {
   protected readonly leaveOpen = signal(false);
   protected readonly accepted = signal(false);
   protected readonly acceptedAt = signal<ISODateTime | null>(null);
+  /** O erro de campo da caixa "Li e aceito" (o botão nunca fica desabilitado: o toque sem a caixa mostra o erro). */
+  protected readonly acceptError = signal<string | null>(null);
+  /** O erro de ação da inscrição (o encontro começou, a pessoa já participa): fica logo acima do rodapé da folha. */
   protected readonly joinError = signal<string | null>(null);
+  protected readonly leaveError = signal<string | null>(null);
   protected readonly banner = signal<Banner | null>(null);
+
+  /** Os textos da folha de sair, pela situação da pessoa: lista de espera, capacitação (sem falar de vaga) ou grupo. */
+  protected readonly leave = computed(() => {
+    const d = this.detail();
+    return leaveCopy(d?.activity.kind ?? 'group_therapy', d?.standing.kind === 'waitlist');
+  });
 
   private lastShown: string | null = null;
 
@@ -561,14 +608,16 @@ export class GroupsPage {
   private resetJoin(): void {
     this.accepted.set(false);
     this.acceptedAt.set(null);
+    this.acceptError.set(null);
     this.joinError.set(null);
+    this.leaveError.set(null);
   }
 
   protected onAccept(checked: boolean): void {
     this.accepted.set(checked);
     this.acceptedAt.set(checked ? this.clock.now() : null);
     if (checked) {
-      this.joinError.set(null);
+      this.acceptError.set(null);
     }
   }
 
@@ -584,13 +633,20 @@ export class GroupsPage {
       ...(this.acceptedAt() ? { acceptedAt: this.acceptedAt() as ISODateTime } : {}),
     });
     if (!outcome.ok) {
-      this.joinError.set(outcome.error);
+      // Sem a caixa marcada o problema é do campo (a frase vem do núcleo); o resto é erro de ação, junto do botão.
+      if (outcome.error === CONTRACT_NOT_ACCEPTED_TEXT) {
+        this.joinError.set(null);
+        this.acceptError.set(outcome.error);
+        this.host.nativeElement.querySelector<HTMLElement>('[data-role="accept"] input')?.focus();
+      } else {
+        this.joinError.set(outcome.error);
+      }
       return;
     }
     const place = placeOf(activity.kind);
     const next = this.activities.nextMeeting(activity);
     const message = outcome.waitlisted
-      ? `Você entrou na lista de espera, posição ${outcome.position ?? 1}.`
+      ? `Você entrou na lista de espera, na posição ${outcome.position ?? 1}.`
       : `Você está ${place.inside} ${activityName(activity)}.${next ? ` Primeiro encontro: ${relativeDateTime(next.startAt, this.clock.today())}.` : ''}`;
     this.joinOpen.set(false);
     this.resetJoin();
@@ -600,6 +656,11 @@ export class GroupsPage {
 
   // ===== Sair =====
 
+  protected openLeave(): void {
+    this.leaveError.set(null);
+    this.leaveOpen.set(true);
+  }
+
   protected confirmLeave(activity: Activity): void {
     const caregiverId = this.ctx.requireCaregiverId();
     const standing = this.activities.standingOf(caregiverId, activity);
@@ -607,17 +668,17 @@ export class GroupsPage {
       this.leaveOpen.set(false);
       return;
     }
-    const wasWaiting = standing.kind === 'waitlist';
+    // Os textos são os da situação ANTES de sair (depois, a pessoa já não está na lista nem no grupo).
+    const copy = leaveCopy(activity.kind, standing.kind === 'waitlist');
     const outcome = this.activities.leave(caregiverId, standing.enrollment.id);
-    this.leaveOpen.set(false);
     if (!outcome.ok) {
-      this.banner.set({ variant: 'error', text: 'Não foi possível sair agora. Nada foi alterado. Tente de novo.' });
+      // A folha continua aberta, com o erro de ação junto dos botões: nada foi alterado.
+      this.leaveError.set(failureText('registrar a sua saída'));
       return;
     }
-    const message = wasWaiting
-      ? 'Você saiu da lista de espera.'
-      : `Você ${placeOf(activity.kind).left}. A sua vaga voltou para outra pessoa.`;
-    this.banner.set({ variant: 'soft', text: message });
+    this.leaveError.set(null);
+    this.leaveOpen.set(false);
+    this.banner.set({ variant: 'soft', text: copy.done });
     this.chrome.focusHeading();
   }
 }

@@ -181,9 +181,9 @@ describe('Área plan (Meu plano)', () => {
       expect(plans.every((p) => p.more === '')).toBe(true);
       // AC-R27-128: a coluna do Livre não cita a Rede; as dos outros três planos continuam citando.
       expect(plans[0]?.items).toEqual(['Organização básica da rotina: agenda, lembretes e remédios', 'Conteúdos abertos']);
-      expect(plans[1]?.items).toEqual(['Organização ampliada da rotina', 'Cartão Nexus, com descontos nos parceiros', 'Conteúdos abertos e exclusivos']);
-      expect(plans[2]?.items).toEqual(['Maior suporte à organização da rotina', 'Cartão Nexus, com descontos nos parceiros', 'Conteúdos abertos e exclusivos']);
-      expect(plans[3]?.items).toEqual(['Rede credenciada, com benefícios diferenciados', 'Acompanhamento próximo da organização da rotina', 'Cartão Nexus, com descontos nos parceiros']);
+      expect(plans[1]?.items).toEqual(['Organização ampliada da rotina', 'Cartão Nexus, com descontos nos parceiros', 'Conteúdos abertos e exclusivos', 'Rede credenciada, com condições especiais']);
+      expect(plans[2]?.items).toEqual(['Maior suporte à organização da rotina', 'Cartão Nexus, com descontos nos parceiros', 'Conteúdos abertos e exclusivos', 'Rede credenciada, com condições especiais']);
+      expect(plans[3]?.items).toEqual(['Rede credenciada, com benefícios diferenciados', 'Acompanhamento próximo da organização da rotina', 'Cartão Nexus, com descontos nos parceiros', 'Conteúdos abertos e exclusivos']);
       expect(mainText(app)).not.toMatch(/zarit/i);
       expect(plans.map((p) => p.current)).toEqual(['', '', 'Seu plano', '']);
       // Cada cartão tem a sua cor.

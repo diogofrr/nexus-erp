@@ -17,7 +17,7 @@ import { GuideProgressService } from '../../guide/state/guide-progress.service';
 /**
  * Mais (a porta, UX C17; docs/20, regra de exibição 4): o que não é do dia a dia, em grupos com título. O herói traz o
  * nome da pessoa com a etiqueta do plano; depois três grupos de itens, **Conta** (Meu plano, Meu perfil, Família),
- * **Ajuda** (Começando a cuidar, Perguntas frequentes, Falar com a Nexus, Ajuda agora) e **Privacidade** (Privacidade e meus dados); o painel **Tamanho da letra**;
+ * **Ajuda** (Começando a cuidar, Perguntas frequentes, Assistente de ajuda, Falar com a Nexus, Ajuda agora) e **Privacidade** (Privacidade e meus dados); o painel **Tamanho da letra**;
  * e Sair. Meu plano é um item como os outros: o apoio é informação neutra ("Cuida · R$ 119,90 por mês", "Livre · sem
  * custo", "Muda para o Livre em 13/11"), sem chamada, contador, ponto de notificação nem selo de novidade. Sair não pede
  * confirmação (é reversível: entrar de novo). A porta é da Base; as telas de dentro são das áreas `plan`, `help`,
@@ -81,6 +81,9 @@ import { GuideProgressService } from '../../guide/state/guide-progress.service';
             </li>
             <li class="cg-sec--cuidar">
               <app-cg-row title="Perguntas frequentes" description="Respostas curtas para as dúvidas mais comuns" icon="circle-help" link="/cuidador/mais/guia/perguntas" />
+            </li>
+            <li class="cg-sec--hoje">
+              <app-cg-row title="Assistente de ajuda" description="Respostas a dúvidas simples, a qualquer hora" icon="message-circle-question" link="/cuidador/ajuda-agora/assistente" />
             </li>
             <li class="cg-sec--hoje">
               <app-cg-row title="Falar com a Nexus" description="Aplicativo, WhatsApp e telefone" icon="messages-square" link="/cuidador/mais/ajuda" />

@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Clock } from '../../../../core/clock/clock.service';
-import { addDays, dateOf, timeOf } from '../../../../core/clock/date-utils';
+import { addDays, addMinutes, dateOf, timeOf } from '../../../../core/clock/date-utils';
 import { Database } from '../../../../core/data/database';
 import { NAME_MAX_CHARS, tooLongText } from '../../../../core/rules/text-limits';
 import { ID, ISODate, ISODateTime } from '../../../../core/models';
@@ -450,8 +450,15 @@ export class AgendaPage {
   });
   private readonly values = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
 
-  /** O menor valor do campo "Quando": o agora do relógio do aplicativo. */
-  protected readonly whenMin = computed(() => instantToWhen(this.clock.now()));
+  /**
+   * O menor valor do campo "Quando": o agora do relógio, arredondado para cima ao múltiplo de 5 minutos. O campo anda de
+   * 5 em 5 minutos (step de 300 s) contando a partir do mínimo; sem arredondar, o seletor oferecia 02, 07, 12 (QA-R27-02).
+   */
+  protected readonly whenMin = computed(() => {
+    const now = this.clock.now();
+    const rest = Number(now.slice(14, 16)) % 5;
+    return instantToWhen(rest === 0 ? now : addMinutes(now, 5 - rest));
+  });
   /** A data por extenso logo abaixo do campo (vazia enquanto não há um dia e uma hora que existem). */
   protected readonly echo = computed(() => {
     this.values();
@@ -546,7 +553,8 @@ export class AgendaPage {
           date: dateOf(m.startAt),
           time: timeOf(m.startAt),
           title: m.title,
-          support: null,
+          // A linha de dia e hora da turma de terapia em grupo ("Quartas às 16:00", AC-R27-86).
+          support: m.scheduleLine,
           icon: EVENT_TYPE_ICONS[m.type],
           kindLabel: null,
           accent: null,

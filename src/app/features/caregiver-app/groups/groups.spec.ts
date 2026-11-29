@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
+import { activityName, activityScheduleLine } from '../../../core/rules/activity-labels';
 import { ToastService } from '../../../shared/ui/overlay/toast.service';
 import { BootedCaregiverApp, bootCaregiverApp, settleCaregiver } from '../testing';
 import { ROUTES } from './groups.routes';
@@ -137,15 +138,17 @@ describe('Área groups (Encontros)', () => {
       const rows = Array.from(ana.root.querySelectorAll('[data-role="mine"] .cg-row')).map(
         (r) => `${norm(r.querySelector('.cg-row__title')?.textContent)} | ${norm(r.querySelector('.cg-row__desc')?.textContent)}`,
       );
+      // Terapia em grupo: a linha de dia e hora vem primeiro (quem conduz já está no nome). Capacitação: quem conduz.
       expect(rows).toEqual([
-        'Terapia em grupo com Jessica Rosa | Próximo encontro: sáb, 07/11, às 14:00 · com Jessica Rosa',
+        'Terapia em grupo com Jessica Rosa | Sábados às 14:00 · Próximo encontro: sáb, 07/11, às 14:00',
         'Prevenção de quedas | Próximo encontro: sáb, 14/11, às 14:00 · com Dra. Renata Sampaio',
       ]);
       TestBed.resetTestingModule();
       const lourdes = await bootCaregiverApp('cg_0024', { url: URL });
-      expect(norm(lourdes.root.querySelector('[data-role="mine"]')?.textContent)).toContain(
-        'Você está na lista de espera, posição 1. Com Jessica Rosa.',
+      const waiting = Array.from(lourdes.root.querySelectorAll('[data-role="mine"] .cg-row')).map(
+        (r) => `${norm(r.querySelector('.cg-row__title')?.textContent)} | ${norm(r.querySelector('.cg-row__desc')?.textContent)}`,
       );
+      expect(waiting).toContain('Terapia em grupo com Jessica Rosa | Sábados às 14:00 · Você está na lista de espera, na posição 1.');
     });
 
     it('rascunho, cancelado e encerrado não aparecem; sem encontros, o vazio acolhedor', async () => {
@@ -187,14 +190,22 @@ describe('Área groups (Encontros)', () => {
       );
     });
 
-    it('cada cartão mostra quem conduz, pelo nome e sem "Dr." nem "Dra." para a equipe de psicologia', async () => {
+    it('cada cartão mostra quem conduz: na terapia em grupo o nome completo está no título (sem "Dr." nem "Dra."); na capacitação, na linha "Com ..."', async () => {
       const app = await bootCaregiverApp('cg_0001', { url: URL });
-      const leaders = Array.from(app.root.querySelectorAll('[data-role="card-leader"]')).map((l) => norm(l.textContent));
-      expect(leaders.length).toBeGreaterThan(0);
-      leaders.forEach((l) => expect(l).toMatch(/^Com \S/));
       const psychologists = new Set(app.db.psychologists.list().map((p) => p.displayName));
-      // Pelo menos um cartão é conduzido por alguém da equipe de psicologia, com o nome como está no cadastro.
-      expect(leaders.some((l) => psychologists.has(l.replace(/^Com /, '')))).toBe(true);
+      const therapy = Array.from(app.root.querySelectorAll<HTMLElement>('[data-role="activity"][data-kind="group_therapy"]'));
+      expect(therapy.length).toBeGreaterThan(0);
+      therapy.forEach((c) => {
+        const title = norm(c.querySelector('.cg-card__title')?.textContent);
+        expect(title).toMatch(/^Terapia em grupo com \S/);
+        expect(psychologists.has(title.replace(/^Terapia em grupo com /, '')), title).toBe(true);
+        expect(title).not.toMatch(/Dra?\./);
+        // O nome não se repete em uma linha "Com ...".
+        expect(c.querySelector('[data-role="card-leader"]')).toBeNull();
+      });
+      const training = Array.from(app.root.querySelectorAll<HTMLElement>('[data-role="activity"][data-kind="training"]'));
+      expect(training.length).toBeGreaterThan(0);
+      training.forEach((c) => expect(norm(c.querySelector('[data-role="card-leader"]')?.textContent)).toMatch(/^Com \S/));
       app.db.activities
         .list()
         .flatMap((a) => a.leaders)
@@ -232,13 +243,31 @@ describe('Área groups (Encontros)', () => {
   });
 
   describe('entrar: sigilo, cota e avulso (AC-CG-100 e 101)', () => {
-    it('Quero participar abre a folha do sigilo; sem marcar, mostra o erro e não inscreve', async () => {
+    it('Participar abre a folha do sigilo (formulário); sem marcar a caixa, o botão continua habilitado, mostra o erro de campo junto dela e não inscreve', async () => {
       const app = await bootCaregiverApp('cg_0001', { url: detail('act_0009') });
+      expect(norm(app.root.querySelector('[data-role="join"]')?.textContent)).toBe('Participar');
       await click(app, app.root.querySelector('[data-role="join"]'));
-      expect(openSheet(app)?.querySelector('.cg-sheet__title')?.textContent?.trim()).toBe('Contrato de sigilo do grupo');
+      const sheet = openSheet(app)!;
+      expect(sheet.querySelector('.cg-sheet__title')?.textContent?.trim()).toBe('Contrato de sigilo do grupo');
       expect(sheetText(app)).toContain('Incluída no seu plano.');
-      await click(app, openSheet(app)?.querySelector('[data-role="confirm-join"]'));
-      expect(sheetText(app)).toContain('Marque a caixa para confirmar que você leu o contrato de sigilo.');
+      // Anatomia do formulário (UX B.4, linha 6): um botão principal e "Cancelar"; a caixa é o último item do corpo.
+      expect(Array.from(sheet.querySelectorAll('.cg-sheet__footer button')).map((b) => norm(b.textContent))).toEqual(['Entrar na capacitação', 'Cancelar']);
+      expect(sheet.querySelectorAll('.cg-sheet__footer .btn--primary')).toHaveLength(1);
+      expect(sheet.querySelector('.cg-sheet__body')?.lastElementChild?.getAttribute('data-role')).toBe('accept');
+      const confirm = sheet.querySelector<HTMLButtonElement>('[data-role="confirm-join"]')!;
+      expect(confirm.disabled).toBe(false);
+      await click(app, confirm);
+      const error = sheet.querySelector('[data-role="accept"] [data-role="accept-error"]');
+      expect(norm(error?.textContent)).toBe('Erro: Marque a caixa para confirmar que você leu o contrato de sigilo.');
+      expect(error?.querySelector('.field__error')).not.toBeNull();
+      expect(sheet.querySelector('[data-role="join-error"]')).toBeNull();
+      expect(document.activeElement).toBe(sheet.querySelector('[data-role="accept"] input'));
+      expect(app.db.activityEnrollments.count((e) => e.activityId === 'act_0009' && e.caregiverId === 'cg_0001')).toBe(0);
+      // Marcar a caixa tira o erro; "Cancelar" fecha sem inscrever.
+      await click(app, sheet.querySelector('input[type="checkbox"]'));
+      expect(sheet.querySelector('[data-role="accept-error"]')).toBeNull();
+      await click(app, sheet.querySelector('[data-role="cancel-join"]'));
+      expect(openSheet(app)).toBeNull();
       expect(app.db.activityEnrollments.count((e) => e.activityId === 'act_0009' && e.caregiverId === 'cg_0001')).toBe(0);
     });
 
@@ -360,17 +389,39 @@ describe('Área groups (Encontros)', () => {
       const join = app.root.querySelector<HTMLElement>('[data-role="join"]');
       expect(join?.textContent?.trim()).toBe('Entrar na lista de espera');
       await click(app, join);
-      expect(sheetText(app)).toContain('Você entra na posição 3.');
+      expect(sheetText(app)).toContain(
+        'Você entra na posição 3 da lista de espera. Se uma vaga for aberta, a sua inscrição é feita automaticamente e a nossa equipe avisa você.',
+      );
+      expect(Array.from(openSheet(app)?.querySelectorAll('.cg-sheet__footer button') ?? []).map((b) => norm(b.textContent))).toEqual([
+        'Entrar na lista de espera',
+        'Cancelar',
+      ]);
       await click(app, openSheet(app)?.querySelector('input[type="checkbox"]'));
       await click(app, openSheet(app)?.querySelector('[data-role="confirm-join"]'));
-      expect(app.root.querySelector('[data-role="result"]')?.textContent?.trim()).toBe('Você entrou na lista de espera, posição 3.');
+      expect(app.root.querySelector('[data-role="result"]')?.textContent?.trim()).toBe('Você entrou na lista de espera, na posição 3.');
       expect(app.db.activityEnrollments.find((e) => e.activityId === 'act_0001' && e.caregiverId === 'cg_0017')).toMatchObject({ status: 'waitlist', waitlistPosition: 3 });
     });
 
-    it('Lourdes e Elza já estão na fila: veem a posição e "Sair da lista"', async () => {
+    it('Lourdes e Elza já estão na fila: veem a posição e "Sair da lista de espera", com a folha de confirmação própria', async () => {
       const lourdes = await bootCaregiverApp('cg_0024', { url: detail('act_0001') });
-      expect(norm(lourdes.root.querySelector('[data-role="standing"]')?.textContent)).toContain('Você está na lista de espera, posição 1. Avisamos quando abrir uma vaga.');
-      expect(byText(lourdes, 'main button', 'Sair da lista')).toBeDefined();
+      expect(norm(lourdes.root.querySelector('[data-role="standing"]')?.textContent)).toContain(
+        'Você está na lista de espera, na posição 1. A Nexus avisa você quando uma vaga for aberta.',
+      );
+      await click(lourdes, byText(lourdes, 'main button', 'Sair da lista de espera'));
+      const sheet = openSheet(lourdes)!;
+      expect(norm(sheet.querySelector('.cg-sheet__title')?.textContent)).toBe('Sair da lista de espera?');
+      expect(sheet.classList.contains('cg-sheet--sm')).toBe(true);
+      expect(norm(sheet.querySelector('[data-role="leave-effect"]')?.textContent)).toBe('Você sai da lista de espera. Você pode entrar novamente quando quiser.');
+      const actions = Array.from(sheet.querySelectorAll('.cg-sheet__footer button'));
+      expect(actions.map((b) => norm(b.textContent))).toEqual(['Sair da lista de espera', 'Permanecer na lista']);
+      expect(actions[0]?.classList.contains('btn--danger-quiet')).toBe(true);
+      expect(norm(document.activeElement?.textContent)).toBe('Permanecer na lista');
+      await click(lourdes, actions[1]);
+      expect(openSheet(lourdes)).toBeNull();
+      expect(lourdes.db.activityEnrollments.find((e) => e.activityId === 'act_0001' && e.caregiverId === 'cg_0024')?.status).toBe('waitlist');
+      await click(lourdes, byText(lourdes, 'main button', 'Sair da lista de espera'));
+      await click(lourdes, openSheet(lourdes)?.querySelector('[data-role="confirm-leave"]'));
+      expect(norm(lourdes.root.querySelector('[data-role="result"]')?.textContent)).toBe('Você saiu da lista de espera.');
       TestBed.resetTestingModule();
       const elza = await bootCaregiverApp('cg_0027', { url: detail('act_0001') });
       expect(elza.root.querySelector('[data-role="standing"]')?.textContent).toContain('posição 2');
@@ -378,20 +429,199 @@ describe('Área groups (Encontros)', () => {
   });
 
   describe('sair (AC-CG-106)', () => {
-    it('a folha diz que a vaga volta para outra pessoa; ao confirmar, cancela e promove o primeiro da fila', async () => {
+    it('terapia em grupo: a folha (confirmação) diz que a vaga fica disponível para outra pessoa, com "Sair do grupo" e "Permanecer no grupo"; ao confirmar, cancela e promove o primeiro da fila', async () => {
       const app = await bootCaregiverApp('cg_0001', { url: detail('act_0001') });
       await click(app, byText(app, 'main button', 'Sair do grupo'));
-      expect(sheetText(app)).toContain('Você deixa de participar. A sua vaga volta para outra pessoa.');
+      const sheet = openSheet(app)!;
+      expect(norm(sheet.querySelector('.cg-sheet__title')?.textContent)).toBe('Sair do grupo?');
+      expect(sheet.classList.contains('cg-sheet--sm')).toBe(true);
+      expect(sheetText(app)).toContain('Você deixa de participar e a sua vaga fica disponível para outra pessoa.');
+      const actions = Array.from(sheet.querySelectorAll('.cg-sheet__footer button'));
+      expect(actions.map((b) => norm(b.textContent))).toEqual(['Sair do grupo', 'Permanecer no grupo']);
+      expect(actions[0]?.classList.contains('btn--danger-quiet')).toBe(true);
+      expect(sheet.querySelectorAll('.cg-sheet__footer .btn--primary')).toHaveLength(0);
+      // O foco inicial fica na ação segura.
+      expect(norm(document.activeElement?.textContent)).toBe('Permanecer no grupo');
       await click(app, openSheet(app)?.querySelector('[data-role="confirm-leave"]'));
       expect(app.db.activityEnrollments.find((e) => e.activityId === 'act_0001' && e.caregiverId === 'cg_0001')?.status).toBe('cancelled');
       expect(app.db.activityEnrollments.find((e) => e.activityId === 'act_0001' && e.caregiverId === 'cg_0024')?.status).toBe('enrolled');
-      expect(app.root.querySelector('[data-role="result"]')?.textContent).toContain('Você saiu do grupo. A sua vaga voltou para outra pessoa.');
+      expect(app.root.querySelector('[data-role="result"]')?.textContent).toContain('Você saiu do grupo. A sua vaga ficou disponível para outra pessoa.');
     });
 
     it('em andamento, as inscrições estão encerradas', async () => {
       const app = await bootCaregiverApp('cg_0009', { url: detail('act_0003') });
       expect(app.root.querySelector('[data-role="standing"]')?.textContent?.trim()).toBe('Em andamento. As inscrições estão encerradas.');
       expect(app.root.querySelector('[data-role="join"]')).toBeNull();
+    });
+  });
+
+  describe('rodada de 27/11/2026: terapia em grupo sem tema (ponto 8), capacitação sem vagas (ponto 9) e os 7 psicólogos (ponto 1)', () => {
+    const THEMES = /Sobrecarga e autocuidado|Lidar com as perdas|Prevenção de conflitos familiares|Organização da rotina/;
+
+    it('AC-R27-84, 85 e 89: nenhuma turma de terapia mostra tema, rótulo "Tema" nem título temático; o nome é "Terapia em grupo com {nome completo}"', async () => {
+      for (const id of ['cg_0001', 'cg_0027']) {
+        const app = await bootCaregiverApp(id, { url: URL });
+        expect(norm(app.root.textContent), id).not.toMatch(THEMES);
+        expect(norm(app.root.textContent), id).not.toMatch(/\bTema\b|\btema\b/);
+        const titles = sectionCards(app, 'group_therapy');
+        expect(titles.length, id).toBeGreaterThan(0);
+        titles.forEach((t) => expect(t, id).toMatch(/^Terapia em grupo com [^ ]+ [^ ]+$/));
+        TestBed.resetTestingModule();
+      }
+      // O detalhe também: o herói traz o nome composto e a linha de dia e hora, sem tema.
+      const app = await bootCaregiverApp('cg_0001', { url: detail('act_0003') });
+      expect(norm(app.root.querySelector('main h1')?.textContent)).toBe('Terapia em grupo com Marina Gomes');
+      expect(norm(app.root.querySelector('main')?.textContent)).not.toMatch(THEMES);
+      expect(norm(app.root.querySelector('main')?.textContent)).not.toMatch(/\bTema\b|\btema\b/);
+    });
+
+    it('AC-R27-86: cada cartão de terapia leva a linha de dia e hora do núcleo, e ela, com o nome, distingue todas as turmas; a capacitação não leva a linha', async () => {
+      const app = await bootCaregiverApp('cg_0001', { url: URL });
+      const cards = Array.from(app.root.querySelectorAll<HTMLElement>('[data-role="activity"][data-kind="group_therapy"]'));
+      const lines = cards.map(
+        (c) => `${norm(c.querySelector('.cg-card__title')?.textContent)} | ${norm(c.querySelector('[data-role="card-schedule"]')?.textContent)}`,
+      );
+      expect(lines).toHaveLength(6);
+      lines.forEach((l) => expect(l).toMatch(/ \| (Domingos|Segundas|Terças|Quartas|Quintas|Sextas|Sábados) às \d{2}:\d{2}$|\| \d{2}\/\d{2} às \d{2}:\d{2}$/));
+      expect(new Set(lines).size).toBe(lines.length);
+      // As 4 turmas novas da semente, pela linha (lote A): Isabelle às segundas 19:00, João Eduardo às quartas 18:00...
+      expect(lines).toContain('Terapia em grupo com Isabelle Ramos | Segundas às 19:00');
+      expect(lines).toContain('Terapia em grupo com João Eduardo | Quartas às 18:00');
+      expect(lines).toContain('Terapia em grupo com Maria José | Sextas às 19:00');
+      expect(lines).toContain('Terapia em grupo com Luzia Luzdalma | Domingos às 20:00');
+      // A linha tem ícone e texto (não depende de cor) e o texto vem da função única do núcleo.
+      cards.forEach((c) => expect(c.querySelector('[data-role="card-schedule"] svg')).not.toBeNull());
+      const now = app.clock.now();
+      app.db.activities
+        .query((a) => a.kind === 'group_therapy' && a.status === 'open')
+        .forEach((a) => {
+          const line = activityScheduleLine(a, now) ?? '';
+          expect(lines, a.id).toContain(`${activityName(a)} | ${line.charAt(0).toUpperCase()}${line.slice(1)}`);
+        });
+      expect(app.root.querySelectorAll('[data-role="activity"][data-kind="training"] [data-role="card-schedule"]')).toHaveLength(0);
+      // Duas turmas da MESMA pessoa ficam distinguíveis pela linha.
+      const twin = app.db.activities.require('act_0008');
+      app.db.activities.update('act_0013', { leaders: twin.leaders });
+      await settleCaregiver(app.fixture);
+      const same = Array.from(app.root.querySelectorAll<HTMLElement>('[data-role="activity"][data-kind="group_therapy"]'))
+        .filter((c) => norm(c.querySelector('.cg-card__title')?.textContent) === 'Terapia em grupo com Gustavo Medeiros')
+        .map((c) => norm(c.querySelector('[data-role="card-schedule"]')?.textContent));
+      expect(same).toHaveLength(2);
+      expect(new Set(same).size).toBe(2);
+    });
+
+    it('AC-R27-86: o detalhe da turma mostra a linha de dia e hora sob o nome; a capacitação não', async () => {
+      const therapy = await bootCaregiverApp('cg_0001', { url: detail('act_0012') });
+      expect(norm(therapy.root.querySelector('main h1')?.textContent)).toBe('Terapia em grupo com Isabelle Ramos');
+      expect(norm(therapy.root.querySelector('.cg-hero__desc, .cg-page-header__desc')?.textContent)).toBe('Segundas às 19:00');
+      TestBed.resetTestingModule();
+      const training = await bootCaregiverApp('cg_0001', { url: detail('act_0009') });
+      expect(training.root.querySelector('.cg-hero__desc, .cg-page-header__desc')).toBeNull();
+    });
+
+    it('ponto 1 e AC-R27-04: os 7 psicólogos conduzem terapia em grupo visível na tela (Cuida), e só eles', async () => {
+      const app = await bootCaregiverApp('cg_0001', { url: URL });
+      const mine = Array.from(app.root.querySelectorAll('[data-role="mine"] .cg-row__title')).map((t) => norm(t.textContent));
+      const names = [...sectionCards(app, 'group_therapy'), ...mine]
+        .filter((t) => t.startsWith('Terapia em grupo com '))
+        .map((t) => t.replace('Terapia em grupo com ', ''));
+      expect([...new Set(names)].sort((a, b) => a.localeCompare(b, 'pt-BR'))).toEqual([
+        'Gustavo Medeiros',
+        'Isabelle Ramos',
+        'Jessica Rosa',
+        'João Eduardo',
+        'Luzia Luzdalma',
+        'Maria José',
+        'Marina Gomes',
+      ]);
+      expect([...new Set(names)].sort()).toEqual(app.db.psychologists.list().map((p) => p.displayName).sort());
+    });
+
+    it('AC-R27-95 e 106: a capacitação não mostra vagas, lotação nem lista de espera, na lista, no detalhe e na folha (Livre, Essencial, Cuida e Sustenta)', async () => {
+      const SEATS = /\bvagas?\b|Lista de espera|lista de espera|Lotad|lotad|\bfila\b/;
+      for (const id of ['cg_0003', 'cg_0002', 'cg_0001', 'cg_0027']) {
+        const list = await bootCaregiverApp(id, { url: URL });
+        const cards = Array.from(list.root.querySelectorAll<HTMLElement>('[data-role="activity"][data-kind="training"]'));
+        expect(cards.length, id).toBeGreaterThan(0);
+        cards.forEach((c) => expect(norm(c.textContent), id).not.toMatch(SEATS));
+        TestBed.resetTestingModule();
+        // A G10 tinha 10 vagas e estava lotada: agora é aberta, sem linha de vagas, e o botão é o de participar.
+        for (const activityId of ['act_0010', 'act_0009', 'act_0002']) {
+          const app = await bootCaregiverApp(id, { url: detail(activityId) });
+          expect(app.root.querySelector('[data-role="seats"]'), `${id} ${activityId}`).toBeNull();
+          expect(Array.from(app.root.querySelectorAll('main dt')).map((dt) => norm(dt.textContent)), `${id} ${activityId}`).not.toContain('Vagas');
+          const join = app.root.querySelector('[data-role="join"]');
+          if (join) {
+            expect(norm(join.textContent), `${id} ${activityId}`).toBe('Participar');
+            await click(app, join);
+            expect(openSheet(app)?.querySelector('[data-role="queue"]'), `${id} ${activityId}`).toBeNull();
+            expect(norm(openSheet(app)?.querySelector('[data-role="confirm-join"]')?.textContent), `${id} ${activityId}`).toBe('Entrar na capacitação');
+          }
+          expect(norm(app.root.querySelector('app-cg-groups-page')?.textContent), `${id} ${activityId}`).not.toMatch(SEATS);
+          TestBed.resetTestingModule();
+        }
+      }
+      // Livre e Essencial (só veem capacitações): a tela inteira de Encontros não fala de vaga nem de fila.
+      for (const id of ['cg_0003', 'cg_0002']) {
+        const app = await bootCaregiverApp(id, { url: URL });
+        expect(mainText(app), id).not.toMatch(SEATS);
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('AC-R27-96 e 97: inscrita na G10 (que já passou das 10 vagas antigas), a pessoa entra como inscrita; ao sair, a folha e o resultado não falam de vaga e ninguém é promovido', async () => {
+      const app = await bootCaregiverApp('cg_0001', { url: detail('act_0010') });
+      const before = app.db.activityEnrollments.count((e) => e.activityId === 'act_0010' && e.status === 'enrolled');
+      expect(before).toBeGreaterThanOrEqual(12);
+      await click(app, app.root.querySelector('[data-role="join"]'));
+      await click(app, openSheet(app)?.querySelector('input[type="checkbox"]'));
+      await click(app, openSheet(app)?.querySelector('[data-role="confirm-join"]'));
+      expect(app.db.activityEnrollments.find((e) => e.activityId === 'act_0010' && e.caregiverId === 'cg_0001')).toMatchObject({ status: 'enrolled' });
+      expect(norm(app.root.querySelector('[data-role="result"]')?.textContent)).toMatch(/^Você está na capacitação Higiene e banho no leito\./);
+      expect(norm(app.root.querySelector('[data-role="standing"]')?.textContent)).toContain('Você está na capacitação.');
+      // Sair: confirmação com o nome da ação e a ação segura "Permanecer na capacitação".
+      await click(app, byText(app, 'main button', 'Sair da capacitação'));
+      const sheet = openSheet(app)!;
+      expect(norm(sheet.querySelector('.cg-sheet__title')?.textContent)).toBe('Sair da capacitação?');
+      expect(norm(sheet.querySelector('[data-role="leave-effect"]')?.textContent)).toBe(
+        'Você deixa de participar desta capacitação. Enquanto as inscrições estiverem abertas, você pode se inscrever novamente.',
+      );
+      expect(Array.from(sheet.querySelectorAll('.cg-sheet__footer button')).map((b) => norm(b.textContent))).toEqual(['Sair da capacitação', 'Permanecer na capacitação']);
+      expect(sheetText(app)).not.toMatch(/vaga|fila|lista de espera/i);
+      await click(app, sheet.querySelector('[data-role="confirm-leave"]'));
+      expect(norm(app.root.querySelector('[data-role="result"]')?.textContent)).toBe('Você saiu da capacitação.');
+      expect(app.db.activityEnrollments.find((e) => e.activityId === 'act_0010' && e.caregiverId === 'cg_0001')?.status).toBe('cancelled');
+      expect(app.db.activityEnrollments.count((e) => e.activityId === 'act_0010' && e.status === 'enrolled')).toBe(before);
+      expect(app.db.activityEnrollments.count((e) => e.activityId === 'act_0010' && e.status === 'waitlist')).toBe(0);
+    });
+
+    it('AC-R27-100: a terapia em grupo continua com vagas e fila (a G1 lotada mostra "Lista de espera"; a G8 mostra as vagas)', async () => {
+      const app = await bootCaregiverApp('cg_0017', { url: detail('act_0001') });
+      expect(norm(app.root.querySelector('[data-role="seats"]')?.textContent)).toBe('Lista de espera');
+      expect(norm(app.root.querySelector('[data-role="join"]')?.textContent)).toBe('Entrar na lista de espera');
+      TestBed.resetTestingModule();
+      const open = await bootCaregiverApp('cg_0017', { url: detail('act_0008') });
+      expect(norm(open.root.querySelector('[data-role="seats"]')?.textContent)).toBe('12 vagas');
+      expect(norm(open.root.querySelector('[data-role="join"]')?.textContent)).toBe('Participar');
+    });
+
+    it('AC-R27-23, 25, 28 e 32: as duas folhas de Encontros seguem a anatomia única (cabeçalho com "Fechar", um botão principal no máximo, nenhuma ação "Voltar", "Sim" ou "OK")', async () => {
+      for (const [id, activityId] of [['cg_0001', 'act_0001'], ['cg_0001', 'act_0009'], ['cg_0024', 'act_0001']] as const) {
+        const app = await bootCaregiverApp(id, { url: detail(activityId) });
+        const dialogs = Array.from(app.root.querySelectorAll('app-cg-groups-page dialog.cg-sheet'));
+        expect(dialogs).toHaveLength(2);
+        dialogs.forEach((dialog) => {
+          const title = dialog.querySelector('header.cg-sheet__header > h2.cg-sheet__title');
+          expect(dialog.getAttribute('aria-labelledby')).toBe(title?.id);
+          expect(dialog.querySelector('header.cg-sheet__header > button.cg-sheet__close')?.getAttribute('aria-label')).toBe('Fechar');
+          expect(dialog.querySelectorAll('.cg-sheet__footer .btn--primary').length).toBeLessThanOrEqual(1);
+          expect(dialog.querySelector('.cg-sheet__footer .btn--danger')).toBeNull();
+          Array.from(dialog.querySelectorAll('.cg-sheet__footer button, .cg-sheet__footer a')).forEach((action) =>
+            expect(norm(action.textContent)).not.toMatch(/^(Voltar|Sim|OK|Não)$/),
+          );
+        });
+        TestBed.resetTestingModule();
+      }
     });
   });
 });

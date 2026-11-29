@@ -62,6 +62,8 @@ const SESSION_URLS: readonly string[] = [
   '/cuidador/mais/perfil',
 ];
 const OPEN_URLS: readonly string[] = ['/cuidador/comecar', '/cuidador/ajuda-agora'];
+/** O Assistente de ajuda é filho de Ajuda agora: abre sem sessão e em qualquer plano (rodada de 27/11/2026, AC-R27-107). */
+const OPEN_CHILD_URLS: readonly string[] = ['/cuidador/ajuda-agora/assistente'];
 
 /** Todas as rotas filhas de `/app` no roteador central (para a matriz de sessão). */
 function staffPaths(list: Routes): string[] {
@@ -88,7 +90,7 @@ describe('QAC UI: matriz de sessão e rotas', () => {
     for (const url of SESSION_URLS) {
       expect(await go(app, url), url).toBe('/login');
     }
-    for (const url of OPEN_URLS) {
+    for (const url of [...OPEN_URLS, ...OPEN_CHILD_URLS]) {
       expect(await go(app, url), url).toBe(url);
     }
     expect(await go(app, '/cuidador')).toBe('/login');
@@ -132,7 +134,7 @@ describe('QAC UI: matriz de sessão e rotas', () => {
   it.each(['u1', 'u2', 'u3', 'u7'])('sessão da equipe (%s): nenhuma rota /cuidador/** abre, inclusive as abertas', async (userId) => {
     const staff: BootedApp = await bootApp({ userId, url: '/app/painel' });
     const deniedBefore = staff.db.accessLog.list().filter((e) => e.action === 'denied').length;
-    for (const url of [...SESSION_URLS, ...OPEN_URLS, '/cuidador', '/cuidador/_kit']) {
+    for (const url of [...SESSION_URLS, ...OPEN_URLS, ...OPEN_CHILD_URLS, '/cuidador', '/cuidador/_kit']) {
       await staff.router.navigateByUrl(url);
       await settleCaregiver(staff.fixture);
       expect(staff.router.url, url).toBe('/app/painel');
@@ -309,7 +311,7 @@ describe('QAC UI: adulteração de parâmetros', () => {
     expect(app.root.querySelector('[data-role="join"]')).toBeNull();
     // a capacitação vale para todos os cadastrados (incluída ou avulsa)
     await go(app, '/cuidador/cuidar-de-mim/grupos?atividade=act_0009');
-    expect(mainText(app)).toContain('Quero participar');
+    expect(app.root.querySelector('[data-role="join"]')?.textContent?.trim()).toBe('Participar');
     // a roda de conversa não existe mais: o endereço antigo cai na mesma frase
     await go(app, '/cuidador/cuidar-de-mim/grupos?atividade=act_0004');
     expect(mainText(app)).toContain('Este encontro não foi encontrado.');
@@ -320,7 +322,7 @@ describe('QAC UI: adulteração de parâmetros', () => {
     const text = mainText(app);
     // a única terapia em grupo do seed já está em andamento: as inscrições estão encerradas para todos
     expect(text).toContain('As inscrições estão encerradas.');
-    expect(text).not.toContain('Quero participar');
+    expect(app.root.querySelector('[data-role="join"]')).toBeNull();
     expect(text).not.toMatch(/Zarit|pontua|faixa|alerta|risco/i);
   });
 
