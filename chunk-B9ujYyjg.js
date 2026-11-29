@@ -1,0 +1,1 @@
+var e=[{path:``,pathMatch:`full`,redirectTo:`agenda`},{path:`agenda`,loadComponent:()=>import(`./chunk-CZ1TxGn-.js`).then(t=>t.AgendaPage),data:{title:`Agenda`}},{path:`remedios`,loadComponent:()=>import(`./chunk-C9Eu1igQ.js`).then(t=>t.MedicationsPage),data:{title:`Remédios`}}];export{e as ROUTES};
