@@ -258,10 +258,21 @@ describe('Rodada de 27/11/2026, lote B1', () => {
       expect(mainText(app)).not.toMatch(/recomendad|melhor|Em destaque/i);
       // Prestador sem nota (menos de 5 avaliações): "Ainda sem nota", sem selo e sem a explicação.
       TestBed.resetTestingModule();
-      const none = await bootCaregiverApp(ESSENCIAL, { url: '/cuidador/rede/buscar?categoria=psychology' });
-      const card = none.root.querySelector('[data-role="result"]');
+      // A Cuidadora Rosimeire Tavares (P20) tem 2 avaliações na semente.
+      const none = await bootCaregiverApp(ESSENCIAL, { url: '/cuidador/rede/buscar?categoria=professional_caregiver' });
+      expect(none.db.providerEvaluations.count((e) => e.providerId === 'prv_20')).toBe(2);
+      const card = Array.from(none.root.querySelectorAll('[data-role="result"]')).find(
+        (r) => norm(r.querySelector('.nx-result__link')?.textContent) === 'Cuidadora Rosimeire Tavares',
+      );
+      expect(card).toBeDefined();
       expect(norm(card?.querySelector('[data-role="rating"]')?.textContent)).toBe('Ainda sem nota (menos de 5 avaliações)');
       expect(card?.querySelector('[data-role="well-rated"]')).toBeNull();
+      // Na página dela também: "Ainda sem nota", sem selo e sem a explicação do selo.
+      await none.router.navigateByUrl('/cuidador/rede/profissional/prv_20');
+      await settleCaregiver(none.fixture);
+      expect(norm(none.root.querySelector('main [data-role="rating"]')?.textContent)).toBe('Ainda sem nota (menos de 5 avaliações)');
+      expect(none.root.querySelector('main [data-role="well-rated"]')).toBeNull();
+      expect(none.root.querySelector('main [data-role="well-rated-why"]')).toBeNull();
     });
   });
 

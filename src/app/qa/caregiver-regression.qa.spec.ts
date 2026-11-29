@@ -623,21 +623,21 @@ describe('QAC: integridade cruzada com a visão da equipe', () => {
   it('avaliar e corrigir: a média do profissional só aparece com 5 avaliações e acompanha a correção', () => {
     const { db } = boot(ANA);
     const network = TestBed.inject(CaregiverNetworkService);
-    // prv_13 não tem avaliações no seed: 4 avaliações de outras pessoas + a da Ana.
-    db.providerEvaluations.removeWhere((e) => e.providerId === 'prv_13');
+    // prv_20 (Cuidadora Rosimeire Tavares) tem 2 avaliações no seed; o cenário parte do zero: 4 avaliações de outras pessoas + a da Ana.
+    db.providerEvaluations.removeWhere((e) => e.providerId === 'prv_20');
     for (let i = 0; i < 4; i += 1) {
-      db.providerEvaluations.create({ serviceRequestId: `srq_fake_${i}`, providerId: 'prv_13', caregiverId: `cg_00${30 + i}`, technicalQuality: 5, punctualityCourtesy: 5, score: 5, editableUntil: '2026-11-01' });
+      db.providerEvaluations.create({ serviceRequestId: `srq_fake_${i}`, providerId: 'prv_20', caregiverId: `cg_00${30 + i}`, technicalQuality: 5, punctualityCourtesy: 5, score: 5, editableUntil: '2026-11-01' });
     }
-    const request = db.serviceRequests.create({ caregiverId: ANA, providerId: 'prv_13', specialty: 'psychology', need: 'Conversa', modality: 'at_provider', status: 'completed', requestedAt: '2026-11-01T10:00:00-03:00', completedAt: '2026-11-03T10:00:00-03:00' });
-    expect(network.viewOf('prv_13')?.average).toBeNull();
+    const request = db.serviceRequests.create({ caregiverId: ANA, providerId: 'prv_20', specialty: 'professional_caregiver', need: 'Cuidadora para o dia', modality: 'home', status: 'completed', requestedAt: '2026-11-01T10:00:00-03:00', completedAt: '2026-11-03T10:00:00-03:00' });
+    expect(network.viewOf('prv_20')?.average).toBeNull();
     expect(network.evaluate(ANA, request.id, { technical: 4, punctuality: 3, comment: '  Atendeu bem  ' }).ok).toBe(true);
     expect(network.evaluate(ANA, request.id, { technical: 4, punctuality: 3 }).ok).toBe(false); // uma por serviço
     expect(db.serviceRequests.require(request.id).status).toBe('evaluated');
-    expect(network.viewOf('prv_13')?.evaluationCount).toBe(5);
-    expect(network.viewOf('prv_13')?.average).toBe(4.7); // (4 x 10 + 7) / 10 = 4,70
+    expect(network.viewOf('prv_20')?.evaluationCount).toBe(5);
+    expect(network.viewOf('prv_20')?.average).toBe(4.7); // (4 x 10 + 7) / 10 = 4,70
     const fixed = network.correctEvaluation(ANA, request.id, { technical: 5, punctuality: 5 });
     expect(fixed.ok).toBe(true);
-    expect(network.viewOf('prv_13')?.average).toBe(5);
+    expect(network.viewOf('prv_20')?.average).toBe(5);
     expect(db.providerEvaluations.find((e) => e.serviceRequestId === request.id)?.comment).toBeUndefined();
   });
 

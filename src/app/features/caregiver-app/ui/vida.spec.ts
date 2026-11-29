@@ -441,7 +441,7 @@ describe('Vida visual: as telas', () => {
     const app = await bootCaregiverApp('cg_0001', { url: '/cuidador/rede/buscar' });
     await settleCaregiver(app.fixture);
     const cats = Array.from(app.root.querySelectorAll<HTMLElement>('main .nx-cat[data-category]'));
-    expect(cats).toHaveLength(10);
+    expect(cats).toHaveLength(9);
     cats.forEach((c) => {
       expect(c.querySelector('app-cg-icon-badge'), c.getAttribute('data-category') ?? '').not.toBeNull();
       expect(text(c).length).toBeGreaterThan(3);

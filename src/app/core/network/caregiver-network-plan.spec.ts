@@ -67,7 +67,7 @@ describe('rodada de 27/11/2026: plano Livre sem Rede e selo de bem avaliado, no 
     it('com a sessão de um cuidador do Essencial, do Cuida ou do Sustenta a busca e a ficha continuam', () => {
       [MARIA, ANA, ELZA].forEach((id) => {
         signIn(id);
-        expect(network.searchable()).toHaveLength(14);
+        expect(network.searchable()).toHaveLength(13);
         expect(network.search({ category: 'physiotherapy' })).toHaveLength(5);
         expect(network.countIn('physiotherapy')).toBe(5);
         expect(network.viewOf('prv_01')?.name).toBe('Dra. Renata Sampaio');
@@ -125,7 +125,7 @@ describe('rodada de 27/11/2026: plano Livre sem Rede e selo de bem avaliado, no 
       expect(network.requestsOf(JOAO).map((r) => r.id)).toEqual([old.id]);
       expect(network.createRequest(JOAO, { providerId: 'prv_05', need: 'Cuidador', modality: 'home' }).ok).toBe(true);
       signIn(JOAO);
-      expect(network.searchable()).toHaveLength(14);
+      expect(network.searchable()).toHaveLength(13);
       expect(network.viewOf('prv_01')).toBeDefined();
     });
   });
@@ -210,13 +210,17 @@ describe('rodada de 27/11/2026: plano Livre sem Rede e selo de bem avaliado, no 
 
     it('com a semente, o selo aparece exatamente em P01, P05, P07 e P11', () => {
       const list = network.searchable();
-      expect(list).toHaveLength(14);
+      expect(list).toHaveLength(13);
       expect(list.filter((p) => p.wellRated).map((p) => p.id).sort()).toEqual(SEALED);
-      // Fora: excelência antiga sem os números do corte (P02, P08 e P15), sem nota (P13 e P20) e em monitoramento.
-      ['prv_02', 'prv_08', 'prv_15', 'prv_13', 'prv_20', 'prv_03', 'prv_04', 'prv_06', 'prv_09', 'prv_12'].forEach((id) => {
+      // Fora: excelência antiga sem os números do corte (P02, P08 e P15), sem nota (P20) e em monitoramento.
+      // A psicóloga (P13) não está na lista: Psicologia não entra na Rede do cuidador (decisão do dono, 29/11/2026).
+      const unsealed = ['prv_02', 'prv_08', 'prv_15', 'prv_20', 'prv_03', 'prv_04', 'prv_06', 'prv_09', 'prv_12'];
+      unsealed.forEach((id) => {
         expect(network.viewOf(id)?.wellRated).toBe(false);
         expect(network.viewOf(id)?.wellRatedLabel).toBeNull();
       });
+      // Os dois grupos juntos são a lista inteira: ninguém ficou sem conferência.
+      expect([...SEALED, ...unsealed].sort()).toEqual(list.map((p) => p.id).sort());
     });
 
     it('os fatos que sustentam o selo vêm juntos: a nota e o número de avaliações', () => {
@@ -241,8 +245,15 @@ describe('rodada de 27/11/2026: plano Livre sem Rede e selo de bem avaliado, no 
     });
 
     it('AC-R27-65: sem nota (menos de 5 avaliações) continua sem selo', () => {
-      expect(network.viewOf('prv_13')).toMatchObject({ average: null, wellRated: false, wellRatedLabel: null });
-      expect(network.viewOf('prv_20')).toMatchObject({ average: null, wellRated: false, wellRatedLabel: null });
+      // P20 tem 2 avaliações na semente.
+      expect(network.viewOf('prv_20')).toMatchObject({ average: null, evaluationCount: 2, wellRated: false, wellRatedLabel: null });
+      // Nem com nota máxima: P05 (com selo, 4,70 em 10) passa a ter só 4 avaliações, todas com 5, e fica sem nota e sem selo.
+      expect(network.viewOf('prv_05')?.wellRated).toBe(true);
+      db.providerEvaluations.removeWhere((e) => e.providerId === 'prv_05');
+      [1, 2, 3, 4].forEach((n) =>
+        db.providerEvaluations.create({ serviceRequestId: `srq_w${n}`, providerId: 'prv_05', caregiverId: ANA, technicalQuality: 5, punctualityCourtesy: 5, score: 5, editableUntil: TODAY }),
+      );
+      expect(network.viewOf('prv_05')).toMatchObject({ average: null, evaluationCount: 4, wellRated: false, wellRatedLabel: null });
     });
 
     it('AC-R27-63: uma avaliação nova derruba ou eleva o selo na hora, junto com a nota', () => {

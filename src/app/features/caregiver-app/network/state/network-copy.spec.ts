@@ -2,23 +2,31 @@ import { describe, expect, it } from 'vitest';
 import { CATEGORIES, categoryLabel, modalityLabel, orderGroupOf, parseCategory, ratingText, requestStatusView } from './network-copy';
 
 describe('textos da Rede (UX C12 a C15)', () => {
-  it('as 10 necessidades, na ordem do UX', () => {
+  it('as 9 necessidades, na ordem do UX', () => {
     expect(CATEGORIES.map((c) => c.label)).toEqual([
       'Fisioterapia',
       'Cuidador(a)',
-      'Home care',
+      'Atendimento domiciliar',
       'Enfermagem',
       'Farmácia',
       'Clínica',
-      'Psicologia',
       'Nutrição',
       'Advocacia',
       'Serviço especializado',
     ]);
     expect(categoryLabel('legal')).toBe('Advocacia');
+    expect(categoryLabel('home_care')).toBe('Atendimento domiciliar');
   });
 
-  it('a categoria da URL só vale se for uma das 10', () => {
+  it('Psicologia não é uma necessidade da Rede do cuidador: nem na lista, nem como categoria da URL', () => {
+    expect(CATEGORIES.map((c) => c.value)).not.toContain('psychology');
+    expect(CATEGORIES.some((c) => /psic/i.test(c.label))).toBe(false);
+    expect(parseCategory('psychology')).toBeNull();
+    // Os valores não se repetem (nenhuma necessidade entrou duas vezes no lugar dela).
+    expect(new Set(CATEGORIES.map((c) => c.value)).size).toBe(9);
+  });
+
+  it('a categoria da URL só vale se for uma das 9', () => {
     expect(parseCategory('pharmacy')).toBe('pharmacy');
     expect(parseCategory('qualquer')).toBeNull();
     expect(parseCategory(null)).toBeNull();

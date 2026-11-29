@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CaregiverNetworkService } from '../../../core/network/caregiver-network.service';
 import { typeInto } from '../../../shared/ui/testing/dom';
 import { ContactDialogService } from '../state/contact-dialog.service';
 import { BootedCaregiverApp, bootCaregiverApp, settleCaregiver } from '../testing';
@@ -34,7 +35,7 @@ describe('Buscar profissionais e serviços', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   describe('a necessidade (AC-CG-116)', () => {
-    it('mostra o h1, o campo "Buscar pelo nome" e as 10 necessidades; nada de lista antes de escolher', async () => {
+    it('mostra o h1, o campo "Buscar pelo nome" e as 9 necessidades; nada de lista antes de escolher', async () => {
       const app = await bootCaregiverApp('cg_0002', { url: URL });
       expect(app.root.querySelector('main h1')?.textContent?.trim()).toBe('Buscar');
       expect(norm(app.root.querySelector('main label[for]')?.textContent)).toContain('Buscar pelo nome');
@@ -42,11 +43,10 @@ describe('Buscar profissionais e serviços', () => {
       expect(Array.from(app.root.querySelectorAll('main .nx-cat')).map((b) => norm(b.textContent))).toEqual([
         'Fisioterapia',
         'Cuidador(a)',
-        'Home care',
+        'Atendimento domiciliar',
         'Enfermagem',
         'Farmácia',
         'Clínica',
-        'Psicologia',
         'Nutrição',
         'Advocacia',
         'Serviço especializado',
@@ -104,12 +104,16 @@ describe('Buscar profissionais e serviços', () => {
   });
 
   describe('sempre mais de uma opção (AC-CG-117)', () => {
-    it('com uma só (home care, enfermagem, psicologia, advocacia): "Única opção disponível no momento." e ela aparece', async () => {
-      for (const [c, name] of [['home_care', 'Cuidar Bem Home Care'], ['nursing', 'Enf. Priscila Gouveia'], ['psychology', 'Dra. Valéria Costa'], ['legal', 'Dr. Heitor Magalhães']] as const) {
+    it('com uma só (atendimento domiciliar, enfermagem, advocacia): "Única opção disponível no momento." e ela aparece', async () => {
+      for (const [c, name, label] of [
+        ['home_care', 'Cuidar Bem Home Care', 'Atendimento domiciliar'],
+        ['nursing', 'Enf. Priscila Gouveia', 'Enfermagem'],
+        ['legal', 'Dr. Heitor Magalhães', 'Advocacia'],
+      ] as const) {
         const app = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=${c}` });
         expect(norm(app.root.querySelector('[data-role="single"]')?.textContent)).toBe('Única opção disponível no momento.');
         expect(names(app)).toEqual([name]);
-        expect(norm(app.root.querySelector('[data-role="count"]')?.textContent)).toMatch(/^1 opção em /);
+        expect(norm(app.root.querySelector('[data-role="count"]')?.textContent)).toBe(`1 opção em ${label}.`);
         TestBed.resetTestingModule();
       }
     });
@@ -172,6 +176,62 @@ describe('Buscar profissionais e serviços', () => {
     });
   });
 
+  describe('Psicologia não faz parte da Rede do cuidador (decisão do dono, 29/11/2026)', () => {
+    const PSY = 'prv_13';
+    const PSY_NAME = 'Dra. Valéria Costa';
+
+    it('não há a necessidade Psicologia, a busca não traz a psicóloga, a ficha dela não abre e o pedido é recusado', async () => {
+      for (const id of ['cg_0002', 'cg_0001', 'cg_0027']) {
+        const app = await bootCaregiverApp(id, { url: URL });
+        // O cadastro existe e está ativo na base: quem o esconde é a regra, não a falta do dado.
+        expect(app.db.providers.require(PSY)).toMatchObject({ name: PSY_NAME, category: 'psychology', status: 'active' });
+
+        // 1. As necessidades: nenhum ladrilho de Psicologia.
+        expect(category(app, 'psychology')).toBeNull();
+        const tiles = Array.from(app.root.querySelectorAll('main .nx-cat')).map((b) => norm(b.textContent));
+        expect(tiles).toHaveLength(9);
+        expect(tiles.some((t) => /psic/i.test(t))).toBe(false);
+
+        // 2. A busca: pelo nome não acha; pela URL antiga a categoria é ignorada; em nenhuma necessidade ela aparece.
+        typeInto(app.root.querySelector<HTMLInputElement>('main input[type="search"]') as HTMLInputElement, 'Valéria');
+        await settleCaregiver(app.fixture);
+        expect(names(app)).toEqual([]);
+        expect(norm(app.root.querySelector('[data-role="empty"] .empty__title')?.textContent)).toBe('Nada encontrado para Valéria');
+        typeInto(app.root.querySelector<HTMLInputElement>('main input[type="search"]') as HTMLInputElement, '');
+        await app.router.navigateByUrl(`${URL}?categoria=psychology`);
+        await settleCaregiver(app.fixture);
+        expect(app.root.querySelector('main [data-role="count"]')).toBeNull();
+        expect(names(app)).toEqual([]);
+        expect(mainText(app)).not.toContain(PSY_NAME);
+        const shown: string[] = [];
+        for (const tile of Array.from(app.root.querySelectorAll<HTMLElement>('main .nx-cat[data-category]'))) {
+          await app.router.navigateByUrl(`${URL}?categoria=${tile.getAttribute('data-category') ?? ''}`);
+          await settleCaregiver(app.fixture);
+          shown.push(...names(app));
+        }
+        expect(shown).toHaveLength(13);
+        expect(shown).not.toContain(PSY_NAME);
+
+        // 3. A ficha: não abre (a mesma tela de quem não existe), sem nome, telefone nem botão de pedir.
+        await app.router.navigateByUrl(`/cuidador/rede/profissional/${PSY}`);
+        await settleCaregiver(app.fixture);
+        expect(app.root.querySelector('main .empty__title')?.textContent?.trim()).toBe('Este profissional não foi encontrado.');
+        expect(mainText(app)).not.toContain(PSY_NAME);
+        expect(app.root.querySelector('[data-role="request"]')).toBeNull();
+        expect(app.root.querySelector('[data-role="phone-line"]')).toBeNull();
+
+        // 4. O pedido: recusado pelo núcleo, e nada é gravado.
+        const before = app.db.serviceRequests.size();
+        expect(TestBed.inject(CaregiverNetworkService).createRequest(id, { providerId: PSY, need: 'Conversar com uma psicóloga', modality: 'at_provider' })).toEqual({
+          ok: false,
+          error: 'Este profissional não foi encontrado.',
+        });
+        expect(app.db.serviceRequests.size()).toBe(before);
+        TestBed.resetTestingModule();
+      }
+    });
+  });
+
   describe('a ordem (AC-CG-119)', () => {
     it('com o selo de bem avaliado primeiro e os demais em ordem alfabética, sem tirar ninguém e sem dizer "recomendado" (AC-R27-62)', async () => {
       const app = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=physiotherapy` });
@@ -198,8 +258,13 @@ describe('Buscar profissionais e serviços', () => {
       expect(rating('Farmácia Vida Plena')).toBe(`Nota 4,5 (${count('prv_08')} avaliações)`);
       expect(rating('Drogaria Santa Clara')).toBe(`Nota 4,0 (${count('prv_09')} avaliações)`);
       TestBed.resetTestingModule();
-      const psy = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=psychology` });
-      expect(norm(psy.root.querySelector('[data-role="rating"]')?.textContent)).toBe('Ainda sem nota (menos de 5 avaliações)');
+      // A Cuidadora Rosimeire Tavares (P20) tem 2 avaliações na semente; as outras duas da necessidade têm nota.
+      const few = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=professional_caregiver` });
+      const fewRating = (name: string): string => norm(result(few, name)?.querySelector('[data-role="rating"]')?.textContent);
+      expect(few.db.providerEvaluations.count((e) => e.providerId === 'prv_20')).toBe(2);
+      expect(fewRating('Cuidadora Rosimeire Tavares')).toBe('Ainda sem nota (menos de 5 avaliações)');
+      expect(fewRating('Valdir Antunes')).toMatch(/^Nota \d,\d \(10 avaliações\)$/);
+      expect(fewRating('Aline Cristina Pires')).toMatch(/^Nota \d,\d \(7 avaliações\)$/);
     });
   });
 

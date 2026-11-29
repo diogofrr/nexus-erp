@@ -73,8 +73,11 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
     });
 
     it('sem 5 avaliações, "Ainda sem nota (menos de 5 avaliações)"; sem conselho, não há linha de registro', async () => {
-      const psy = await bootCaregiverApp('cg_0002', { url: url('prv_13') });
-      expect(norm(psy.root.querySelector('[data-role="rating"]')?.textContent)).toBe('Ainda sem nota (menos de 5 avaliações)');
+      // A Cuidadora Rosimeire Tavares (P20) tem 2 avaliações na semente.
+      const few = await bootCaregiverApp('cg_0002', { url: url('prv_20') });
+      expect(few.root.querySelector('main h1')?.textContent?.trim()).toBe('Cuidadora Rosimeire Tavares');
+      expect(few.db.providerEvaluations.count((e) => e.providerId === 'prv_20')).toBe(2);
+      expect(norm(few.root.querySelector('[data-role="rating"]')?.textContent)).toBe('Ainda sem nota (menos de 5 avaliações)');
       TestBed.resetTestingModule();
       const pharmacy = await bootCaregiverApp('cg_0002', { url: url('prv_08') });
       expect(pharmacy.root.querySelector('[data-role="council"]')).toBeNull();
@@ -298,6 +301,25 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       }
       // A tela é idêntica nos 6 casos (nada revela qual deles é).
       expect(new Set(seen).size).toBe(1);
+    });
+
+    it('a psicóloga da Rede (ativa, com a cláusula assinada) também não abre: a mesma tela de quem não existe, para todo plano com Rede', async () => {
+      const ghost = await bootCaregiverApp('cg_0027', { url: url('prv_99') });
+      const notFound = norm(ghost.root.querySelector('main')?.textContent);
+      TestBed.resetTestingModule();
+      for (const id of ['cg_0002', 'cg_0001', 'cg_0027']) {
+        const app = await bootCaregiverApp(id, { url: url('prv_13') });
+        expect(app.db.providers.require('prv_13')).toMatchObject({ name: 'Dra. Valéria Costa', category: 'psychology', status: 'active' });
+        expect(app.db.providers.require('prv_13').dataProtectionClauseSignedAt).toBeDefined();
+        expect(app.root.querySelector('main .empty__title')?.textContent?.trim()).toBe('Este profissional não foi encontrado.');
+        expect(byText(app, 'main a', 'Voltar para a busca')?.getAttribute('href')).toBe('/cuidador/rede/buscar');
+        expect(norm(app.root.querySelector('main')?.textContent)).toBe(notFound);
+        expect(mainText(app)).not.toMatch(/Valéria|Psicologia|CRP/);
+        expect(requestButton(app)).toBeNull();
+        expect(app.root.querySelector('[data-role="phone-line"]')).toBeNull();
+        expect(app.root.querySelector('[data-role="rating"]')).toBeNull();
+        TestBed.resetTestingModule();
+      }
     });
   });
 

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CaregiverSessionService } from '../auth/caregiver-session.service';
 import { Clock } from '../clock/clock.service';
 import { Database } from '../data/database';
 import { configureCoreTest } from '../testing/test-helpers';
@@ -27,12 +28,14 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
     expect(network.viewOf('prv_03')?.name).toBe('Fisio em Casa Uberlândia');
   });
 
-  it('a contagem por necessidade segue o seed: Fisioterapia 5, Cuidador(a) 3, Farmácia 2, uma só em quatro, nenhuma em três', () => {
+  it('a contagem por necessidade segue o seed: Fisioterapia 5, Cuidador(a) 3, Farmácia 2, uma só em três, nenhuma em três', () => {
     expect(network.countIn('physiotherapy')).toBe(5);
     expect(network.countIn('professional_caregiver')).toBe(3);
     expect(network.countIn('pharmacy')).toBe(2);
-    (['home_care', 'nursing', 'psychology', 'legal'] as const).forEach((c) => expect(network.countIn(c)).toBe(1));
+    (['home_care', 'nursing', 'legal'] as const).forEach((c) => expect(network.countIn(c)).toBe(1));
     (['clinic', 'nutrition', 'specialized_service'] as const).forEach((c) => expect(network.countIn(c)).toBe(0));
+    // As contagens somam todos os que o cuidador encontra (a psicóloga da Rede fica de fora, ver o bloco de Psicologia).
+    expect(network.searchable()).toHaveLength(5 + 3 + 2 + 3);
   });
 
   it('AC-R27-62: com o selo de bem avaliado vem primeiro e os demais seguem em ordem alfabética, sem tirar ninguém (S-08, RN-REDE-19)', () => {
@@ -60,11 +63,77 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
   });
 
   it('a nota só aparece com 5 avaliações ou mais (RN-ARP-04)', () => {
-    expect(network.viewOf('prv_13')?.average).toBeNull();
-    expect(network.viewOf('prv_13')?.evaluationCount).toBeLessThan(5);
+    // P20 (Cuidadora Rosimeire Tavares) tem 2 avaliações na semente.
+    expect(network.viewOf('prv_20')?.average).toBeNull();
+    expect(network.viewOf('prv_20')?.evaluationCount).toBe(2);
     expect(network.viewOf('prv_08')?.average).toBe(4.5);
     expect(network.viewOf('prv_15')?.evaluationCount).toBe(5);
     expect(network.viewOf('prv_15')?.average).not.toBeNull();
+    // No limite: P15 tem exatamente 5; com uma avaliação a menos, a nota some.
+    const oneOfP15 = db.providerEvaluations.find((e) => e.providerId === 'prv_15');
+    expect(db.providerEvaluations.remove(oneOfP15?.id ?? '')).toBe(true);
+    expect(network.viewOf('prv_15')?.evaluationCount).toBe(4);
+    expect(network.viewOf('prv_15')?.average).toBeNull();
+  });
+
+  describe('Psicologia fora da Rede do cuidador (decisão do dono, 29/11/2026)', () => {
+    const PSY = 'prv_13';
+    const NOT_FOUND = { ok: false, error: 'Este profissional não foi encontrado.' };
+
+    it('a busca não devolve, a ficha não abre e o pedido é recusado; o cadastro continua na base, para a equipe', () => {
+      // O cadastro existe e está ativo: o que tira a psicóloga da Rede do cuidador é a categoria, não a situação.
+      expect(db.providers.require(PSY)).toMatchObject({ name: 'Dra. Valéria Costa', category: 'psychology', status: 'active' });
+      expect(db.providers.require(PSY).dataProtectionClauseSignedAt).toBeDefined();
+      // Busca: nem na lista geral, nem pela categoria, nem pelo nome, nem na contagem.
+      expect(network.searchable().some((p) => p.category === 'psychology')).toBe(false);
+      expect(network.searchable().map((p) => p.id)).not.toContain(PSY);
+      expect(network.search({ category: 'psychology' })).toEqual([]);
+      expect(network.search({ name: 'valeria' })).toEqual([]);
+      expect(network.search({ name: 'Dra. Valéria Costa' })).toEqual([]);
+      expect(network.countIn('psychology')).toBe(0);
+      // Ficha: não abre.
+      expect(network.viewOf(PSY)).toBeUndefined();
+      // Pedido: recusado com a mesma frase de quem não existe, e nada é gravado.
+      const before = db.serviceRequests.size();
+      expect(network.createRequest('cg_0002', { providerId: PSY, need: 'Conversar com uma psicóloga', modality: 'at_provider' })).toEqual(NOT_FOUND);
+      expect(network.createRequest('cg_0002', { providerId: 'prv_99', need: 'Conversar com uma psicóloga', modality: 'at_provider' })).toEqual(NOT_FOUND);
+      expect(db.serviceRequests.size()).toBe(before);
+      expect(network.openRequestWith('cg_0002', PSY)).toBeUndefined();
+      // A equipe continua com o cadastro e o histórico.
+      expect(db.providers.count((p) => p.category === 'psychology')).toBe(1);
+      expect(db.serviceRequests.count((r) => r.providerId === PSY)).toBeGreaterThan(0);
+    });
+
+    it('vale para Essencial, Cuida e Sustenta, com a sessão do próprio cuidador', () => {
+      (['cg_0002', 'cg_0001', 'cg_0027'] as const).forEach((id) => {
+        expect(TestBed.inject(CaregiverSessionService).signIn(id).status).toBe('ok');
+        expect(network.searchable().some((p) => p.category === 'psychology')).toBe(false);
+        expect(network.search({ name: 'valeria' })).toEqual([]);
+        expect(network.viewOf(PSY)).toBeUndefined();
+        expect(network.createRequest(id, { providerId: PSY, need: 'Terapia', modality: 'at_provider' })).toEqual(NOT_FOUND);
+        // O controle: na mesma sessão, a Rede segue aberta para as outras necessidades.
+        expect(network.viewOf('prv_01')?.name).toBe('Dra. Renata Sampaio');
+      });
+    });
+
+    it('a regra é da categoria: qualquer prestador de psicologia some, e volta a aparecer se mudar de categoria', () => {
+      // Em monitoramento também não aparece.
+      db.providers.update(PSY, { status: 'monitoring' });
+      expect(network.viewOf(PSY)).toBeUndefined();
+      expect(network.countIn('psychology')).toBe(0);
+      // Um prestador que aparecia deixa de aparecer ao virar psicologia: busca, ficha e pedido.
+      expect(network.viewOf('prv_01')).toBeDefined();
+      db.providers.update('prv_01', { category: 'psychology' });
+      expect(network.viewOf('prv_01')).toBeUndefined();
+      expect(network.search({ name: 'renata' })).toEqual([]);
+      expect(network.countIn('physiotherapy')).toBe(4);
+      expect(network.createRequest('cg_0002', { providerId: 'prv_01', need: 'Terapia', modality: 'home' })).toEqual(NOT_FOUND);
+      // E a psicóloga só aparece se deixar de ser da categoria (prova de que nada mais a esconde).
+      db.providers.update(PSY, { status: 'active', category: 'nutrition' });
+      expect(network.viewOf(PSY)?.name).toBe('Dra. Valéria Costa');
+      expect(network.search({ name: 'valeria' }).map((p) => p.id)).toEqual([PSY]);
+      expect(network.createRequest('cg_0002', { providerId: PSY, need: 'Orientação', modality: 'at_provider' }).ok).toBe(true);
+    });
   });
 
   it('o registro aparece com o conselho e o rótulo de fictício', () => {

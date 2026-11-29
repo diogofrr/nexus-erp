@@ -14,15 +14,14 @@ export const NETWORK_NOTICE = 'A Nexus organiza a rede. O serviço é feito e pa
 /** O que o pedido envia ao profissional (RN-LGPD-13): só nome, contato e o que a pessoa precisa. */
 export const REQUEST_SUMMARY = 'Enviamos ao profissional só o seu nome, o seu contato e o que você precisa.';
 
-/** As 10 necessidades da busca, na ordem do UX C13. */
+/** As 9 necessidades da busca, na ordem do UX C13 (Psicologia saiu: terapia é só com a equipe da Nexus). */
 export const CATEGORIES: readonly { value: ProviderCategory; label: string }[] = [
   { value: 'physiotherapy', label: 'Fisioterapia' },
   { value: 'professional_caregiver', label: 'Cuidador(a)' },
-  { value: 'home_care', label: 'Home care' },
+  { value: 'home_care', label: 'Atendimento domiciliar' },
   { value: 'nursing', label: 'Enfermagem' },
   { value: 'pharmacy', label: 'Farmácia' },
   { value: 'clinic', label: 'Clínica' },
-  { value: 'psychology', label: 'Psicologia' },
   { value: 'nutrition', label: 'Nutrição' },
   { value: 'legal', label: 'Advocacia' },
   { value: 'specialized_service', label: 'Serviço especializado' },
@@ -32,7 +31,7 @@ export function categoryLabel(category: ProviderCategory): string {
   return CATEGORIES.find((c) => c.value === category)?.label ?? 'Serviço';
 }
 
-/** Lê a categoria da URL; qualquer valor que não seja uma das 10 vira `null`. */
+/** Lê a categoria da URL; qualquer valor que não seja uma das 9 vira `null`. */
 export function parseCategory(value: string | null): ProviderCategory | null {
   return CATEGORIES.find((c) => c.value === value)?.value ?? null;
 }

@@ -157,13 +157,21 @@ export class CaregiverNetworkService {
 
   // ===== Busca e ficha =====
 
+  /**
+   * O cuidador encontra o prestador? Psicologia não entra na Rede do cuidador (decisão do dono, 29/11/2026): terapia e
+   * conversa individual são só com a equipe de psicologia da Nexus. A equipe continua vendo esses cadastros.
+   */
+  private findable(provider: Provider): boolean {
+    return isSearchable(provider.status) && provider.category !== 'psychology';
+  }
+
   /** Todos os profissionais que aparecem na busca, com o selo de bem avaliado primeiro e depois por nome. Vazio no Livre. */
   searchable(): ProviderPublicView[] {
     if (!this.sessionHasNetwork()) {
       return [];
     }
     return this.db.providers
-      .query((p) => isSearchable(p.status))
+      .query((p) => this.findable(p))
       .map((p) => this.toView(p))
       .sort((a, b) => (a.wellRated === b.wellRated ? 0 : a.wellRated ? -1 : 1) || a.name.localeCompare(b.name, 'pt-BR'));
   }
@@ -187,7 +195,7 @@ export class CaregiverNetworkService {
     if (!this.sessionHasNetwork()) {
       return 0;
     }
-    return this.db.providers.count((p) => p.category === category && isSearchable(p.status));
+    return this.db.providers.count((p) => p.category === category && this.findable(p));
   }
 
   /**
@@ -199,7 +207,7 @@ export class CaregiverNetworkService {
       return undefined;
     }
     const provider = this.db.providers.get(providerId);
-    return provider && isSearchable(provider.status) ? this.toView(provider) : undefined;
+    return provider && this.findable(provider) ? this.toView(provider) : undefined;
   }
 
   private toView(provider: Provider): ProviderPublicView {
@@ -231,13 +239,16 @@ export class CaregiverNetworkService {
 
   // ===== Pedidos =====
 
-  /** Os pedidos do cuidador, do mais recente para o mais antigo. Vazio no Livre (o histórico volta ao subir de plano). */
+  /**
+   * Os pedidos do cuidador, do mais recente para o mais antigo. Vazio no Livre (o histórico volta ao subir de plano).
+   * Pedido antigo a prestador de psicologia não aparece: essa categoria não existe na Rede do cuidador.
+   */
   requestsOf(caregiverId: ID): ServiceRequest[] {
     if (!this.ownership.ownsCaregiver(caregiverId) || !this.hasNetwork(caregiverId)) {
       return [];
     }
     return this.db.serviceRequests
-      .query((r) => r.caregiverId === caregiverId)
+      .query((r) => r.caregiverId === caregiverId && this.db.providers.get(r.providerId)?.category !== 'psychology')
       .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt) || b.id.localeCompare(a.id));
   }
 
@@ -249,7 +260,7 @@ export class CaregiverNetworkService {
       return {
         request,
         providerName: provider?.name ?? 'Profissional da rede',
-        providerSearchable: !!provider && isSearchable(provider.status),
+        providerSearchable: !!provider && this.findable(provider),
         ...(evaluation ? { evaluation: this.toOwnEvaluation(evaluation) } : {}),
       };
     });
@@ -287,7 +298,7 @@ export class CaregiverNetworkService {
     }
     const provider = this.db.providers.get(input.providerId);
     const problem = serviceRequestProblem(provider, input.need, input.modality);
-    if (problem === 'no_provider' || problem === 'not_searchable' || !provider) {
+    if (problem === 'no_provider' || problem === 'not_searchable' || !provider || !this.findable(provider)) {
       return fail('Este profissional não foi encontrado.');
     }
     if (!providerAcceptsAppRequests(provider)) {
