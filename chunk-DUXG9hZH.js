@@ -1,0 +1,1 @@
+import{Zt as M,ft as H,za as lr}from"./chunk-Dx4MKzYT.js";var a=new H(`HARD_NAVIGATE`,{providedIn:`root`,factory:()=>{let o=M(lr);return r=>{let t=o.defaultView;t&&t.location.assign(new URL(r.replace(/^\//,``),o.baseURI).toString())}}});export{a as t};

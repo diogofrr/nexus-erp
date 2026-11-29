@@ -1,0 +1,1 @@
+var o=[{path:``,loadComponent:()=>import(`./chunk-z7-t8Kx-.js`).then(t=>t.FamilyPage),data:{title:`Família`}}];export{o as ROUTES};
