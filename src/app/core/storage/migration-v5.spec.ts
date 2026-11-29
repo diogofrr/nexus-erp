@@ -8,6 +8,7 @@ import {
   MIGRATIONS,
   MIGRATION_V4_TO_V5,
   MIGRATION_V5_TO_V6,
+  MIGRATION_V6_TO_V7,
   Migration,
   SCHEMA_VERSION,
   V5_GROUP_THERAPY_TITLE,
@@ -102,13 +103,13 @@ function v4Data(): Record<string, unknown> {
 }
 
 describe('migração v4 para v5 (rodada de 27/11/2026)', () => {
-  it('a migração v5 é uma só e a cadeia segue até a v6', () => {
-    expect(SCHEMA_VERSION).toBe('6');
-    expect(MIGRATIONS.map((m) => `${m.from}>${m.to}`)).toEqual(['1>2', '2>3', '3>4', '4>5', '5>6']);
-    expect(planMigrations('4')).toEqual({ kind: 'apply', steps: [MIGRATION_V4_TO_V5, MIGRATION_V5_TO_V6] });
-    expect(planMigrations('5')).toEqual({ kind: 'apply', steps: [MIGRATION_V5_TO_V6] });
-    expect(planMigrations('6')).toEqual({ kind: 'none' });
-    expect(planMigrations('7')).toEqual({ kind: 'unsupported', reason: 'newer_than_app' });
+  it('a migração v5 é uma só e a cadeia segue até a v7', () => {
+    expect(SCHEMA_VERSION).toBe('7');
+    expect(MIGRATIONS.map((m) => `${m.from}>${m.to}`)).toEqual(['1>2', '2>3', '3>4', '4>5', '5>6', '6>7']);
+    expect(planMigrations('4')).toEqual({ kind: 'apply', steps: [MIGRATION_V4_TO_V5, MIGRATION_V5_TO_V6, MIGRATION_V6_TO_V7] });
+    expect(planMigrations('5')).toEqual({ kind: 'apply', steps: [MIGRATION_V5_TO_V6, MIGRATION_V6_TO_V7] });
+    expect(planMigrations('7')).toEqual({ kind: 'none' });
+    expect(planMigrations('8')).toEqual({ kind: 'unsupported', reason: 'newer_than_app' });
   });
 
   it('os textos copiados para a migração são os mesmos das regras', () => {
@@ -287,7 +288,7 @@ describe('migração v4 para v5 (rodada de 27/11/2026)', () => {
     const data = v4Data();
     Object.entries(data).forEach(([name, value]) => service.writeLocal(name, value));
     expect(service.ensureSchema()).toBe(true);
-    expect(service.storedSchemaVersion()).toBe('6');
+    expect(service.storedSchemaVersion()).toBe('7');
     expect(service.readLocal<Row[]>('activities', []).map((a) => [a['id'], a['title'], a['status'], a['capacity']])).toEqual([
       ['g1', 'Terapia em grupo', 'full', 6],
       ['g2', 'Terapia em grupo', 'open', 12],
@@ -321,7 +322,7 @@ describe('migração v4 para v5 (rodada de 27/11/2026)', () => {
       { id: 'g1', kind: 'group_therapy', title: 'Autocuidado', theme: 'self_care', capacity: 8, status: 'open', meetings: [] },
     ]);
     expect(service.ensureSchema()).toBe(true);
-    expect(service.storedSchemaVersion()).toBe('6');
+    expect(service.storedSchemaVersion()).toBe('7');
     expect(service.readLocal<Row[]>('activities', [])).toEqual([
       { id: 't1', kind: 'training', title: 'Prevenção de quedas', theme: 'fall_prevention', status: 'open', meetings: [{ id: 'm1' }, { id: 'm2' }], priceCents: 8000 },
       { id: 'g1', kind: 'group_therapy', title: 'Terapia em grupo', capacity: 8, status: 'open', meetings: [] },

@@ -5,8 +5,10 @@
  * `MIGRATIONS` (de uma versão para a seguinte). O `StorageService` aplica a cadeia na inicialização.
  */
 
+import { addDays } from '../clock/date-utils';
+
 /** Versão atual do esquema dos dados (também gravada nas exportações JSON). */
-export const SCHEMA_VERSION = '6';
+export const SCHEMA_VERSION = '7';
 
 /** Acesso restrito que uma migração recebe para ler e reescrever coleções. */
 export interface MigrationContext {
@@ -497,6 +499,99 @@ export const MIGRATION_V5_TO_V6: Migration = {
   },
 };
 
+/**
+ * As turmas de terapia em grupo que a semente ganhou na rodada de 27/11/2026 para que cada um dos 7 psicólogos conduza
+ * ao menos uma turma visível: on-line, abertas, 12 vagas, 3 encontros quinzenais. `shiftDays` e `start` são em relação
+ * aos encontros da turma `act_0008` (D+6, às 19:00), a mesma conta de `core/seed/build-ops.ts`.
+ */
+export const V7_TEAM_GROUPS: readonly { id: string; psychologistId: string; shiftDays: number; start: string; end: string }[] = [
+  { id: 'act_0012', psychologistId: 'psy_0002', shiftDays: -1, start: '19:00', end: '21:00' },
+  { id: 'act_0013', psychologistId: 'psy_0005', shiftDays: 1, start: '18:00', end: '20:00' },
+  { id: 'act_0014', psychologistId: 'psy_0006', shiftDays: 3, start: '19:00', end: '21:00' },
+  { id: 'act_0015', psychologistId: 'psy_0007', shiftDays: -2, start: '20:00', end: '22:00' },
+];
+
+/** A turma de onde as turmas novas copiam o formato e as datas. */
+const V7_TEMPLATE_GROUP = 'act_0008';
+
+/** Quem conduz, do jeito que a semente grava: nome e CRP fictício da equipe. */
+function v7Leader(member: (typeof V6_PSYCHOLOGY_TEAM)[number]): Row {
+  return { type: 'psychologist', id: member.id, name: member.name, professionalRegistration: `${member.crp} (fictício)` };
+}
+
+/** O instante `2026-11-10T19:00:00-03:00` deslocado em dias e com outra hora; `null` quando o texto não é um instante. */
+function v7Shift(instant: unknown, days: number, time: string): string | null {
+  if (typeof instant !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(instant)) {
+    return null;
+  }
+  return `${addDays(instant.slice(0, 10), days)}T${time}${instant.slice(16)}`;
+}
+
+/**
+ * v6 para v7: nos dados guardados antes de 22/11/2026, cada encontro ainda trazia gravado o nome antigo de quem conduz
+ * ("Dr. Rafael Moreira" e os demais), e não existiam as turmas dos integrantes que entraram depois. A terapia em grupo é
+ * conduzida pelos mesmos 7 psicólogos da equipe (pedido do dono em 29/11/2026):
+ *
+ * 1. `activities`: todo condutor do tipo psicólogo recebe o nome e o CRP fictício que valem para o id dele.
+ * 2. `activities`: entram as turmas `act_0012` a `act_0015` que faltarem (Isabelle Ramos, João Eduardo, Maria José e
+ *    Luzia Luzdalma), copiadas da turma `act_0008`: on-line, abertas, 12 vagas, sem inscritos.
+ *
+ * Coleção ausente fica como está; sem a turma `act_0008` só o passo 1 roda. Pode rodar duas vezes sem mudar o resultado e
+ * não apaga encontro nem inscrição.
+ */
+export const MIGRATION_V6_TO_V7: Migration = {
+  from: '6',
+  to: '7',
+  description: 'Terapia em grupo conduzida pelos 7 psicólogos da equipe nos dados já guardados.',
+  run(ctx) {
+    const activities = rows(ctx, 'activities');
+    if (!activities) {
+      return;
+    }
+    const next = activities.map((a) => {
+      const leaders = a['leaders'];
+      if (!Array.isArray(leaders)) {
+        return a;
+      }
+      const fixed = (leaders as Row[]).map((l) => {
+        const member = l && l['type'] === 'psychologist' ? V6_PSYCHOLOGY_TEAM.find((m) => m.id === l['id']) : undefined;
+        return member ? withFields(l, v7Leader(member)) : l;
+      });
+      return sameRows(leaders as Row[], fixed) ? a : { ...a, leaders: fixed };
+    });
+
+    const template = next.find((a) => a['id'] === V7_TEMPLATE_GROUP && a['kind'] === 'group_therapy');
+    const meetings = template && Array.isArray(template['meetings']) ? (template['meetings'] as Row[]) : [];
+    if (template && meetings.length > 0) {
+      const known = new Set(next.map((a) => String(a['id'])));
+      V7_TEAM_GROUPS.filter((g) => !known.has(g.id)).forEach((g) => {
+        const member = V6_PSYCHOLOGY_TEAM.find((m) => m.id === g.psychologistId);
+        const shifted = meetings.map((m, k) => ({
+          id: `${g.id}_m${k + 1}`,
+          startAt: v7Shift(m['startAt'], g.shiftDays, g.start),
+          endAt: v7Shift(m['startAt'], g.shiftDays, g.end),
+          done: false,
+        }));
+        if (!member || shifted.some((m) => m.startAt === null || m.endAt === null)) {
+          return;
+        }
+        next.push({
+          ...without(without(template, 'roomId'), 'partnerOrg'),
+          id: g.id,
+          leaders: [v7Leader(member)],
+          mode: 'online',
+          meetings: shifted,
+          capacity: 12,
+          status: 'open',
+        });
+      });
+    }
+    if (!sameRows(activities, next)) {
+      ctx.write('activities', next);
+    }
+  },
+};
+
 /** Cadeia de migrações. */
 export const MIGRATIONS: readonly Migration[] = [
   MIGRATION_V1_TO_V2,
@@ -504,6 +599,7 @@ export const MIGRATIONS: readonly Migration[] = [
   MIGRATION_V3_TO_V4,
   MIGRATION_V4_TO_V5,
   MIGRATION_V5_TO_V6,
+  MIGRATION_V6_TO_V7,
 ];
 
 export type MigrationPlan =
