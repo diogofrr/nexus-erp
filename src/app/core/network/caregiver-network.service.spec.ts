@@ -35,13 +35,17 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
     (['clinic', 'nutrition', 'specialized_service'] as const).forEach((c) => expect(network.countIn(c)).toBe(0));
   });
 
-  it('em destaque vem primeiro e os demais seguem em ordem alfabética, sem tirar ninguém (S-08, RN-REDE-19)', () => {
+  it('AC-R27-62: com o selo de bem avaliado vem primeiro e os demais seguem em ordem alfabética, sem tirar ninguém (S-08, RN-REDE-19)', () => {
     const list = network.search({ category: 'physiotherapy' });
-    expect(list.map((p) => p.id)).toEqual(['prv_02', 'prv_11', 'prv_01', 'prv_12', 'prv_03']);
-    expect(list.slice(0, 3).every((p) => p.highlight)).toBe(true);
-    expect(list.slice(3).every((p) => !p.highlight)).toBe(true);
-    const firstGroup = list.slice(0, 3).map((p) => p.name);
-    expect(firstGroup).toEqual([...firstGroup].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    // P11 e P01 levam o selo (4,70 em 10 e 4,83 em 12); a Clínica Movimento Vital (4,61 em 9) deixou de vir na frente.
+    expect(list.map((p) => p.id)).toEqual(['prv_11', 'prv_01', 'prv_02', 'prv_12', 'prv_03']);
+    expect(list.slice(0, 2).every((p) => p.wellRated)).toBe(true);
+    expect(list.slice(2).every((p) => !p.wellRated)).toBe(true);
+    [list.slice(0, 2), list.slice(2)].forEach((group) => {
+      const names = group.map((p) => p.name);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    });
+    expect(network.countIn('physiotherapy')).toBe(5);
   });
 
   it('a ficha pública NÃO carrega faixa de monitoramento, taxa de recusa, comissão nem disponibilidade (RN-REDE-30)', () => {
@@ -49,7 +53,7 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
     expect(view).toBeDefined();
     const keys = Object.keys(view ?? {}).sort();
     expect(keys).toEqual(
-      ['average', 'canRequest', 'category', 'city', 'conditions', 'councilLabel', 'evaluationCount', 'highlight', 'homeCare', 'id', 'name', 'phone', 'specialtyLabel'].sort(),
+      ['average', 'canRequest', 'category', 'city', 'conditions', 'councilLabel', 'evaluationCount', 'wellRated', 'wellRatedLabel', 'homeCare', 'id', 'name', 'phone', 'specialtyLabel'].sort(),
     );
     const text = JSON.stringify(view).toLowerCase();
     ['monitoring', 'refus', 'recusa', 'commission', 'comiss', 'availability', 'band', 'risco'].forEach((w) => expect(text).not.toContain(w));
@@ -82,13 +86,18 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
     expect(network.viewOf('prv_20')?.canRequest).toBe(false);
   });
 
-  describe('pedir um serviço (RN-REDE-25 e 26)', () => {
-    it('qualquer plano pede, e o pedido nasce "enviado" sem dado de saúde nenhum', () => {
-      const livre = network.createRequest('cg_0004', { providerId: 'prv_01', need: '  Sessões de fisioterapia  ', modality: 'home' });
-      expect(livre.ok).toBe(true);
+  describe('pedir um serviço (RN-REDE-25 e 26; do Essencial em diante)', () => {
+    it('Essencial, Cuida e Sustenta pedem, e o pedido nasce "enviado" sem dado de saúde nenhum; o Livre não pede', () => {
+      const sustenta = network.createRequest('cg_0024', { providerId: 'prv_01', need: '  Sessões de fisioterapia  ', modality: 'home' });
+      expect(sustenta.ok).toBe(true);
       const essencial = network.createRequest('cg_0002', { providerId: 'prv_01', need: 'Fisioterapia para a minha mãe', modality: 'at_provider' });
       expect(essencial.ok).toBe(true);
-      const created = db.serviceRequests.find((r) => r.caregiverId === 'cg_0004' && r.providerId === 'prv_01' && r.status === 'requested');
+      expect(network.createRequest('cg_0008', { providerId: 'prv_05', need: 'Cuidador para o fim de semana', modality: 'home' }).ok).toBe(true);
+      // Rodada de 27/11/2026 (ponto 11): o plano Livre não tem Rede.
+      const livre = network.createRequest('cg_0004', { providerId: 'prv_01', need: 'Sessões de fisioterapia', modality: 'home' });
+      expect(livre.ok).toBe(false);
+      expect(db.serviceRequests.count((r) => r.caregiverId === 'cg_0004')).toBe(0);
+      const created = db.serviceRequests.find((r) => r.caregiverId === 'cg_0024' && r.providerId === 'prv_01' && r.status === 'requested');
       expect(created).toMatchObject({ need: 'Sessões de fisioterapia', modality: 'home', status: 'requested', specialty: 'physiotherapy' });
       expect(Object.keys(created ?? {}).sort()).toEqual(
         ['caregiverId', 'createdAt', 'id', 'modality', 'need', 'providerId', 'requestedAt', 'specialty', 'status', 'updatedAt'].sort(),
@@ -187,8 +196,10 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
   });
 
   it('os pedidos vêm do mais recente ao mais antigo e mostram só a avaliação do próprio cuidador', () => {
-    const orders = network.ordersOf('cg_0003');
-    expect(orders.map((o) => o.request.id).sort()).toEqual(['srq_0024', 'srq_0100', 'srq_0196']);
+    // Ana (Cuida): o histórico curto da semente, dois serviços avaliados e um pedido enviado. O Livre não tem pedido.
+    const orders = network.ordersOf('cg_0001');
+    expect(orders.map((o) => o.request.id).sort()).toEqual(['srq_0019', 'srq_0085', 'srq_0196']);
+    expect(orders.filter((o) => o.request.status === 'evaluated')).toHaveLength(2);
     const dates = orders.map((o) => o.request.requestedAt);
     expect(dates).toEqual([...dates].sort((a, b) => b.localeCompare(a)));
     orders.filter((o) => o.request.status === 'evaluated').forEach((o) => {
@@ -199,7 +210,7 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
   });
 
   it('um pedido antigo a um prestador que saiu da busca mantém o nome, mas sem levar à ficha', () => {
-    const order = network.ordersOf('cg_0024').find((o) => o.request.providerId === 'prv_14');
+    const order = network.ordersOf('cg_0007').find((o) => o.request.providerId === 'prv_14');
     expect(order?.providerName).toBe('Nutri Camila Rezende');
     expect(order?.providerSearchable).toBe(false);
   });

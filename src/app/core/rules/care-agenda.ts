@@ -13,21 +13,80 @@ import {
   timeOf,
   toIsoDateTime,
 } from '../clock/date-utils';
-import { CareAppointment } from '../models/caregivers';
+import { CareAppointmentKind } from '../models/caregivers';
+import { PlanId } from '../models/plans';
 import { ISODate, ISODateTime } from '../models/primitives';
+import { canUseFeature } from './plan-features';
 import { NAME_MAX_CHARS, isTooLong } from './text-limits';
 
-export type AppointmentKind = CareAppointment['kind'];
+export type AppointmentKind = CareAppointmentKind;
 
-/** Os 4 tipos do formulário, na ordem da tela (UX C5): Consulta, Fisioterapia, Psicologia, Outro. */
-export const APPOINTMENT_KINDS: readonly AppointmentKind[] = ['medical', 'physio', 'psychological', 'other'];
+/** O tipo que vem escolhido ao abrir um compromisso novo: a falta de escolha nunca impede salvar (AC-R27-143). */
+export const DEFAULT_APPOINTMENT_KIND: AppointmentKind = 'appointment';
+
+/**
+ * Os tipos de serviço da rede credenciada que viram ícone na Agenda, na ordem da busca da Rede. Psicologia fica de fora
+ * (resposta do líder ao PM, 27/11/2026): o ícone "Terapia" cobre.
+ */
+export const NETWORK_APPOINTMENT_KINDS: readonly AppointmentKind[] = [
+  'physiotherapy',
+  'professional_caregiver',
+  'home_care',
+  'nursing',
+  'pharmacy',
+  'clinic',
+  'nutrition',
+  'legal',
+  'specialized_service',
+];
+
+/** Os tipos que não dependem da Rede (os únicos do plano Livre, ponto 11). */
+export const BASE_APPOINTMENT_KINDS: readonly AppointmentKind[] = ['appointment', 'therapy'];
+
+/** Os 11 tipos, na ordem da tela: "Consulta ou compromisso", "Terapia" e os tipos de serviço da rede. */
+export const APPOINTMENT_KINDS: readonly AppointmentKind[] = [...BASE_APPOINTMENT_KINDS, ...NETWORK_APPOINTMENT_KINDS];
 
 export const APPOINTMENT_KIND_LABELS: Readonly<Record<AppointmentKind, string>> = {
-  medical: 'Consulta',
-  physio: 'Fisioterapia',
-  psychological: 'Psicologia',
-  other: 'Outro',
+  appointment: 'Consulta ou compromisso',
+  therapy: 'Terapia',
+  physiotherapy: 'Fisioterapia',
+  professional_caregiver: 'Cuidador(a)',
+  home_care: 'Atendimento domiciliar',
+  nursing: 'Enfermagem',
+  pharmacy: 'Farmácia',
+  clinic: 'Clínica',
+  nutrition: 'Nutrição',
+  legal: 'Advocacia',
+  specialized_service: 'Serviço especializado',
 };
+
+/** O tipo é um dos de serviço da rede? */
+export function isNetworkAppointmentKind(kind: AppointmentKind): boolean {
+  return NETWORK_APPOINTMENT_KINDS.includes(kind);
+}
+
+/**
+ * Os tipos que o plano pode escolher (AC-R27-141 e 142): quem tem a Rede (`network_search`) escolhe entre os 11; o Livre
+ * só entre "Consulta ou compromisso" e "Terapia", porque o app não mostra a Rede a quem não a tem.
+ */
+export function appointmentKindsFor(planId: PlanId): readonly AppointmentKind[] {
+  return canUseFeature(planId, 'network_search') ? APPOINTMENT_KINDS : BASE_APPOINTMENT_KINDS;
+}
+
+/** O plano pode gravar um compromisso com este tipo? */
+export function canUseAppointmentKind(planId: PlanId, kind: AppointmentKind): boolean {
+  return appointmentKindsFor(planId).includes(kind);
+}
+
+/**
+ * O tipo que a tela MOSTRA (ícone e nome) para este plano (AC-R27-151): um compromisso guardado com tipo da rede aparece
+ * como "Consulta ou compromisso" para quem está no Livre; o dado não muda e o ícone original volta ao subir de plano.
+ * Valor desconhecido (dado antigo ou corrompido) também aparece como "Consulta ou compromisso".
+ */
+export function displayAppointmentKind(kind: string, planId: PlanId): AppointmentKind {
+  const known = APPOINTMENT_KINDS.find((k) => k === kind);
+  return known && canUseAppointmentKind(planId, known) ? known : DEFAULT_APPOINTMENT_KIND;
+}
 
 /** Tudo o que tem hora: compromisso da pessoa idosa ou conversa do cuidador com o psicólogo. */
 export interface Timed {
@@ -59,7 +118,86 @@ export interface AppointmentDraft {
   time: string | null;
 }
 
+// ===== "Quando": dia e hora em um campo só (rodada de 27/11/2026, ponto 12) =====
+
+/** O valor do campo "Quando": dia e hora locais juntos, `AAAA-MM-DDTHH:mm` (o formato de `datetime-local`). */
+export type AppointmentWhen = string;
+
+export type AppointmentWhenProblem = 'when_required' | 'when_invalid' | 'when_past';
+
+const WHEN_FORMAT = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/;
+
+/** Separa o valor de "Quando" em dia e hora; `null` quando o texto não tem o formato. Não confere se o dia existe. */
+export function splitWhen(when: AppointmentWhen | null | undefined): { date: ISODate; time: string } | null {
+  const match = WHEN_FORMAT.exec((when ?? '').trim());
+  return match ? { date: match[1] as ISODate, time: match[2] as string } : null;
+}
+
 /**
+ * O que está errado no campo "Quando" (AC-R27-145), um problema só por vez: vazio, dia ou hora que não existem, ou um
+ * instante que já passou. Hoje com hora que ainda não passou (inclusive a hora exata de agora) vale. `null` = pode salvar.
+ */
+export function whenProblem(when: AppointmentWhen | null | undefined, now: ISODateTime): AppointmentWhenProblem | null {
+  if (!when || when.trim() === '') {
+    return 'when_required';
+  }
+  const parts = splitWhen(when);
+  if (!parts || !isValidIsoDate(parts.date) || !isTimeOfDay(parts.time)) {
+    return 'when_invalid';
+  }
+  const today = dateOf(now);
+  if (parts.date < today || (parts.date === today && parts.time < timeOf(now))) {
+    return 'when_past';
+  }
+  return null;
+}
+
+/** O instante gravado (`CareAppointment.at`) a partir de "Quando"; `null` quando o valor não serve. */
+export function whenToInstant(when: AppointmentWhen | null | undefined): ISODateTime | null {
+  const parts = splitWhen(when);
+  return parts && isValidIsoDate(parts.date) && isTimeOfDay(parts.time) ? toIsoDateTime(parts.date, parts.time) : null;
+}
+
+/** O valor de "Quando" de um compromisso já gravado (para remarcar com o campo preenchido, AC-R27-147). */
+export function instantToWhen(at: ISODateTime): AppointmentWhen {
+  return `${dateOf(at)}T${timeOf(at)}`;
+}
+
+export interface AppointmentWhenDraft {
+  title: string;
+  /** Onde ou com quem (opcional); só o tamanho é conferido. */
+  place?: string;
+  /** Dia e hora juntos (`AAAA-MM-DDTHH:mm`). */
+  when: AppointmentWhen | null;
+}
+
+export type AppointmentFormProblem = 'title_required' | 'title_too_long' | 'place_too_long' | AppointmentWhenProblem;
+
+/**
+ * Os problemas do formulário com o campo "Quando": título vazio ou longo demais, lugar longo demais e no máximo UM
+ * problema de "Quando". Lista vazia = pode salvar.
+ */
+export function appointmentFormProblems(draft: AppointmentWhenDraft, now: ISODateTime): AppointmentFormProblem[] {
+  const problems: AppointmentFormProblem[] = [];
+  if (draft.title.trim() === '') {
+    problems.push('title_required');
+  } else if (isTooLong(draft.title, NAME_MAX_CHARS)) {
+    problems.push('title_too_long');
+  }
+  if (isTooLong(draft.place ?? '', NAME_MAX_CHARS)) {
+    problems.push('place_too_long');
+  }
+  const when = whenProblem(draft.when, now);
+  if (when) {
+    problems.push(when);
+  }
+  return problems;
+}
+
+/**
+ * Formulário ANTIGO, com dia e hora em dois campos (seis problemas). Fica só até a tela da Agenda passar ao campo
+ * "Quando" (lote B da rodada de 27/11/2026); depois disso, use `appointmentFormProblems`.
+ *
  * O que está errado num compromisso novo ou remarcado: título vazio ou longo demais (120 caracteres), dia que não existe
  * ou já passou, hora fora do formato ou de hoje que já passou. Lista vazia = pode salvar.
  */

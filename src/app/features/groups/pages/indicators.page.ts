@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth';
+import { Clock } from '@core/clock';
 import { Database } from '@core/data';
 import { formatPercent } from '@core/format';
 import { aggregateCount } from '@core/privacy/aggregation';
 import { percentOf } from '@core/rules';
+import { activityFullLabel, hasSeatLimit } from '@core/rules/activity-labels';
 import { EmptyStateComponent, KpiComponent, KpiStripComponent, PageHeaderComponent } from '@shared/ui';
 import { BarChartComponent, BarDatum } from '@shared/ui/charts';
 import { KIND_LABELS } from '../state/groups-labels';
@@ -15,7 +17,9 @@ interface IndicatorRow {
   title: string;
   kindText: string;
   holders: number | null;
-  capacity: number;
+  /** Vagas da turma de terapia em grupo; `null` na capacitação (sem limite de vagas). */
+  capacity: number | null;
+  /** Preenchimento; `null` na capacitação (não se aplica). */
   fill: number | null;
   doneMeetings: number;
   presence: number | null;
@@ -25,6 +29,9 @@ interface IndicatorRow {
 /**
  * SCR-M07-06, Indicadores de participação (RN-KPI-08, K28): inscritos, presentes, taxa de presença e
  * preenchimento de vagas, por atividade e no total. A sócia e o psicólogo veem; o psicólogo só as suas atividades.
+ * O preenchimento vale só para a terapia em grupo: a capacitação não tem vagas (rodada de 27/11/2026, ponto 9), então a
+ * coluna de vagas dela diz "sem limite" e o preenchimento, "não se aplica". A terapia aparece pelo nome composto e pelo
+ * dia e hora (`activityFullLabel`), porque não tem tema.
  * Participação em terapia em grupo é dado de saúde: para a gestão, recorte com menos de 5 pessoas aparece como "menos de 5".
  */
 @Component({
@@ -33,7 +40,7 @@ interface IndicatorRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page stack stack--6">
-      <app-page-header title="Indicadores de participação" description="Inscritos, presentes, taxa de presença e preenchimento das vagas.">
+      <app-page-header title="Indicadores de participação" description="Inscritos, presentes, taxa de presença e preenchimento das vagas das turmas de terapia em grupo.">
         <a class="btn" routerLink="/app/grupos">Voltar à programação</a>
       </app-page-header>
 
@@ -44,7 +51,7 @@ interface IndicatorRow {
           <app-kpi label="Inscritos" [value]="totals().holders" data-role="kpi-holders" />
           <app-kpi label="Presenças registradas" [value]="totals().presences" data-role="kpi-presences" />
           <app-kpi label="Taxa de presença" [value]="percent(totals().presence)" context="Presenças em encontros realizados" data-role="kpi-presence" />
-          <app-kpi label="Preenchimento das vagas" [value]="percent(totals().fill)" context="Atividades publicadas ou em andamento" data-role="kpi-fill" />
+          <app-kpi label="Preenchimento das vagas" [value]="percent(totals().fill)" context="Turmas de terapia em grupo publicadas ou em andamento" data-role="kpi-fill" />
         </app-kpi-strip>
 
         <section class="card card--pad stack stack--3" aria-labelledby="ind-chart">
@@ -81,8 +88,8 @@ interface IndicatorRow {
                     <th scope="row"><a [routerLink]="['/app/grupos', row.id]">{{ row.title }}</a></th>
                     <td>{{ row.kindText }}</td>
                     <td class="t-right t-num">{{ row.suppressed ? lessThan : row.holders }}</td>
-                    <td class="t-right t-num">{{ row.capacity }}</td>
-                    <td class="t-right t-num">{{ row.suppressed ? lessThan : percent(row.fill) }}</td>
+                    <td class="t-right t-num" data-role="capacity">{{ row.capacity === null ? noLimit : row.capacity }}</td>
+                    <td class="t-right t-num" data-role="fill">{{ row.capacity === null ? notApplicable : row.suppressed ? lessThan : percent(row.fill) }}</td>
                     <td class="t-right t-num">{{ row.doneMeetings }}</td>
                     <td class="t-right t-num">{{ row.suppressed ? lessThan : percent(row.presence) }}</td>
                   </tr>
@@ -100,7 +107,11 @@ export class IndicatorsPageComponent {
   private readonly auth = inject(AuthService);
   private readonly svc = inject(GroupsService);
 
+  private readonly clock = inject(Clock);
   protected readonly lessThan = 'menos de 5';
+  /** Capacitação: não tem vagas, então não tem preenchimento. */
+  protected readonly noLimit = 'sem limite';
+  protected readonly notApplicable = 'não se aplica';
   protected readonly formatFill = (value: number): string => formatPercent(value, { decimals: 1 });
 
   /** Atividades que contam: nem rascunho nem cancelada. O psicólogo vê só as que conduz. */
@@ -120,10 +131,10 @@ export class IndicatorsPageComponent {
       const suppressed = partner && a.kind === 'group_therapy' && !aggregateCount(stats.holders, min).sufficient;
       return {
         id: a.id,
-        title: a.title,
+        title: activityFullLabel(a, this.clock.now()),
         kindText: KIND_LABELS[a.kind],
         holders: stats.holders,
-        capacity: a.capacity,
+        capacity: stats.capacity,
         fill: stats.fillPercent,
         doneMeetings: stats.doneMeetings,
         presence: stats.presencePercent,
@@ -147,18 +158,21 @@ export class IndicatorsPageComponent {
       holders += s.holders;
       presences += s.presences;
       possible += s.holders * s.doneMeetings;
-      if (a.status === 'open' || a.status === 'full' || a.status === 'in_progress') {
-        capacity += a.capacity;
+      // O preenchimento do total considera só a terapia em grupo (a capacitação não tem vagas).
+      if (s.capacity !== null && (a.status === 'open' || a.status === 'full' || a.status === 'in_progress')) {
+        capacity += s.capacity;
       }
     });
     const openHolders = visible
-      .filter((a) => a.status === 'open' || a.status === 'full' || a.status === 'in_progress')
+      .filter((a) => hasSeatLimit(a) && (a.status === 'open' || a.status === 'full' || a.status === 'in_progress'))
       .reduce((sum, a) => sum + this.svc.statsOf(a).holders, 0);
     return { holders, presences, presence: percentOf(presences, possible, 1), fill: percentOf(openHolders, capacity, 1) };
   });
 
   protected readonly chartData = computed<BarDatum[]>(() =>
-    this.rows().map((r) => ({ label: r.title, value: r.fill ?? 0, suppressed: r.suppressed })),
+    this.rows()
+      .filter((r) => r.capacity !== null)
+      .map((r) => ({ label: r.title, value: r.fill ?? 0, suppressed: r.suppressed })),
   );
 
   protected percent(value: number | null): string {

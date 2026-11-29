@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth';
 import { Database } from '@core/data';
 import { ActivityKind } from '@core/models';
+import { GROUP_THERAPY_TITLE, activityName } from '@core/rules/activity-labels';
 import { isRoomBookable, roomBlockReason } from '@core/rules/rooms';
 import {
   BadgeComponent,
@@ -56,7 +57,8 @@ const DRAFT_FORM = 'activity';
 
 /**
  * SCR-M07-02, Nova atividade (PD-04): tipo, tema (só os conjuntos de RN-GRP-05 e 06), responsáveis, modalidade,
- * sala (presencial exige os 4 itens de acessibilidade), encontros, vagas (padrão 12, editável), contrato de sigilo
+ * sala (presencial exige os 4 itens de acessibilidade), encontros, vagas (só na terapia em grupo: padrão 12, editável; a
+ * capacitação não tem vagas, e só ela tem título e tema: rodada de 27/11/2026, pontos 8 e 9), contrato de sigilo
  * e a divulgação com o número de inscrição profissional e o aviso de que não promete resultado terapêutico. Salva
  * rascunho sozinho (UX 5.12). "Publicar" abre as inscrições. A mesma tela edita rascunho e atividade aberta.
  */
@@ -106,9 +108,10 @@ const DRAFT_FORM = 'activity';
             <app-radio-group [options]="kindOptions" [value]="form().kind" (valueChange)="setKind($event)" />
           </app-form-field>
 
+          @if (form().kind === 'training') {
           <div class="form-grid">
-            <app-form-field label="Tema" controlId="na-theme" [error]="err('theme')" hint="Só os temas definidos para este tipo de atividade.">
-              <select appInput [value]="form().theme" [disabled]="!form().kind" (change)="set('theme', valueOf($event))" data-role="theme">
+            <app-form-field label="Tema" controlId="na-theme" [error]="err('theme')" hint="Só os temas definidos para a capacitação.">
+              <select appInput [value]="form().theme" (change)="set('theme', valueOf($event))" data-role="theme">
                 <option value="">Escolha o tema</option>
                 @for (t of themeOptions(); track t) {
                   <option [value]="t" [selected]="form().theme === t">{{ themeLabel(t) }}</option>
@@ -119,6 +122,7 @@ const DRAFT_FORM = 'activity';
               <input appInput [value]="form().title" (input)="set('title', valueOf($event))" data-role="title" />
             </app-form-field>
           </div>
+          }
 
           <app-form-field label="Quem conduz" group controlId="na-leader" [error]="err('leader')">
             <app-radio-group [options]="leaderTypeOptions()" [value]="form().leaderType" (valueChange)="set('leaderType', $event ?? 'psychologist')" />
@@ -167,9 +171,11 @@ const DRAFT_FORM = 'activity';
             </app-form-field>
           }
 
-          <app-form-field label="Vagas" controlId="na-capacity" [error]="err('capacity')" hint="Padrão 12. Lotada, abre lista de espera.">
-            <input appInput type="number" min="1" max="60" [value]="form().capacity ?? ''" (input)="setCapacity(valueOf($event))" data-role="capacity" />
-          </app-form-field>
+          @if (form().kind === 'group_therapy') {
+            <app-form-field label="Vagas" controlId="na-capacity" [error]="err('capacity')" hint="Padrão 12. Lotada, abre lista de espera.">
+              <input appInput type="number" min="1" max="60" [value]="form().capacity ?? ''" (input)="setCapacity(valueOf($event))" data-role="capacity" />
+            </app-form-field>
+          }
 
           <fieldset class="stack stack--3" id="na-meetings" aria-describedby="na-meetings-hint">
             <legend class="field__label">Encontros</legend>
@@ -210,6 +216,9 @@ const DRAFT_FORM = 'activity';
                 <app-badge [variant]="form().kind === 'group_therapy' ? 'gold' : 'info'">{{ character() }}</app-badge>
               }
             </div>
+            @if (previewName(); as name) {
+              <p class="t-ui" data-role="preview-name"><strong>{{ name }}</strong></p>
+            }
             <p class="t-ui">{{ noPromise }}</p>
             @if (registration(); as reg) {
               <p class="t-caption" data-role="registration">Inscrição profissional de quem conduz: {{ reg }}.</p>
@@ -295,8 +304,27 @@ export class NewActivityPageComponent {
     }
     return f.leaderType === 'guest' && f.guestRegistration.trim() ? f.guestRegistration.trim() : null;
   });
+  /**
+   * O nome como aparece na divulgação: a capacitação pelo título; a terapia em grupo pelo nome composto do núcleo
+   * ("Terapia em grupo com Marina Gomes"), porque ela não tem título nem tema.
+   */
+  protected readonly previewName = computed(() => {
+    const f = this.form();
+    if (f.kind === 'training') {
+      return f.title.trim();
+    }
+    if (f.kind !== 'group_therapy') {
+      return '';
+    }
+    const psy = f.leaderType === 'psychologist' ? this.db.psychologists.get(f.leaderId) : undefined;
+    return activityName({
+      kind: 'group_therapy',
+      title: GROUP_THERAPY_TITLE,
+      leaders: psy ? [{ type: 'psychologist', id: psy.id, name: psy.displayName }] : [],
+    });
+  });
   protected readonly summary = computed<ErrorSummaryItem[]>(() =>
-    this.errors().map((e) => ({ controlId: FIELD_IDS[e.field] ?? 'na-title', message: e.message })),
+    this.errors().map((e) => ({ controlId: FIELD_IDS[e.field] ?? 'na-kind', message: e.message })),
   );
 
   constructor() {
@@ -346,6 +374,8 @@ export class NewActivityPageComponent {
       kind,
       theme: kind && isThemeAllowed(kind, f.theme) ? f.theme : '',
       leaderType: kind === 'group_therapy' ? 'psychologist' : f.leaderType,
+      // Só a terapia em grupo tem vagas: ao escolher o tipo, o campo já vem com o padrão.
+      capacity: kind === 'group_therapy' && f.capacity === null ? this.db.settings.get().groupDefaultCapacity : f.capacity,
     }));
     this.scheduleDraft();
   }

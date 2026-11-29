@@ -30,6 +30,8 @@ export interface PlanQuotas {
   groupTherapyPerMonth: number;
   /** Encontros de capacitação incluídos por mês (`'all'` = todas as do mês). */
   trainingsPerMonth: MonthlyLimit;
+  /** Rede credenciada: buscar, comparar e pedir serviço. Do Essencial em diante (rodada de 27/11/2026: o Livre não tem Rede). */
+  network: boolean;
   card: boolean;
   exclusiveContent: boolean;
   networkConditions: boolean;
@@ -42,6 +44,7 @@ export const PLAN_QUOTAS: Readonly<Record<PlanId, PlanQuotas>> = {
     individualSessionsPerMonth: 0,
     groupTherapyPerMonth: 0,
     trainingsPerMonth: 0,
+    network: false,
     card: false,
     exclusiveContent: false,
     networkConditions: false,
@@ -51,6 +54,7 @@ export const PLAN_QUOTAS: Readonly<Record<PlanId, PlanQuotas>> = {
     individualSessionsPerMonth: 0,
     groupTherapyPerMonth: 0,
     trainingsPerMonth: 2,
+    network: true,
     card: true,
     exclusiveContent: true,
     networkConditions: true,
@@ -60,6 +64,7 @@ export const PLAN_QUOTAS: Readonly<Record<PlanId, PlanQuotas>> = {
     individualSessionsPerMonth: 1,
     groupTherapyPerMonth: 2,
     trainingsPerMonth: 'all',
+    network: true,
     card: true,
     exclusiveContent: true,
     networkConditions: true,
@@ -69,6 +74,7 @@ export const PLAN_QUOTAS: Readonly<Record<PlanId, PlanQuotas>> = {
     individualSessionsPerMonth: 2,
     groupTherapyPerMonth: 2,
     trainingsPerMonth: 'all',
+    network: true,
     card: true,
     exclusiveContent: true,
     networkConditions: true,

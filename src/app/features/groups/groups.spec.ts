@@ -31,6 +31,7 @@ function therapyForm(svc: GroupsService, overrides: Partial<ActivityForm> = {}):
   return {
     ...svc.emptyForm(),
     kind: 'group_therapy',
+    // Título e tema vão de propósito: a terapia em grupo não tem tema e o serviço ignora os dois (AC-R27-90).
     title: 'Terapia em grupo sobre rotina e descanso',
     theme: 'emotional_health',
     leaderType: 'psychologist',
@@ -43,28 +44,73 @@ function therapyForm(svc: GroupsService, overrides: Partial<ActivityForm> = {}):
 }
 
 describe('M07 programação (SCR-M07-01, AC-M07-11, AC-M07-04)', () => {
-  it('lista os 9 encontros da seed (docs/20, sem roda de conversa) com caráter e vagas; a lotada mostra a lista de espera', async () => {
+  it('lista os 13 encontros da seed (docs/20, sem roda de conversa) com caráter e vagas; a turma de terapia lotada mostra a lista de espera', async () => {
     const app = await bootApp({ userId: 'u1', url: '/app/grupos' });
     const rows = Array.from(app.root.querySelectorAll('app-data-table tbody tr, app-data-table .table tbody tr'));
-    expect(rows.length).toBe(9);
+    expect(rows.length).toBe(13);
     const content = rows.map((r) => r.textContent?.replace(/\s+/g, ' ') ?? '');
-    const g1 = content.find((c) => c.includes('Sobrecarga e autocuidado')) ?? '';
+    // AC-R27-91: a terapia em grupo aparece pelo nome composto e pela linha de dia e hora (ela não tem tema).
+    const g1 = content.find((c) => c.includes('Terapia em grupo com Jessica Rosa')) ?? '';
+    expect(g1).toContain('sábados às 14:00');
     expect(g1).toContain('Lotada');
     expect(g1).toContain('Lotado: 6 de 6, 2 na lista de espera');
     expect(g1).toContain('Psicoterapia');
-    const g3 = content.find((c) => c.includes('Lidar com as perdas')) ?? '';
+    const g3 = content.find((c) => c.includes('Terapia em grupo com Marina Gomes')) ?? '';
+    expect(g3).toContain('quartas às 16:00');
     expect(g3).toContain('Psicoterapia');
     expect(g3).toContain('Em andamento');
+    // As duas turmas da Isabelle Ramos ficam distinguíveis pela linha de dia e hora.
+    const isabelle = content.filter((c) => c.includes('Terapia em grupo com Isabelle Ramos'));
+    expect(isabelle).toHaveLength(2);
+    expect(isabelle.some((c) => c.includes('segundas às 19:00'))).toBe(true);
+    expect(isabelle.some((c) => c.includes('sextas às 19:00'))).toBe(true);
+    // AC-R27-84 e 89: nenhum título temático nem tema de terapia em tela.
+    ['Sobrecarga e autocuidado', 'Lidar com as perdas', 'Prevenção de conflitos familiares', 'Organização da rotina', 'Saúde emocional', 'Sobrecarga do cuidador'].forEach(
+      (old) => expect(text(app)).not.toContain(old),
+    );
+    // AC-R27-102: a capacitação mostra só os inscritos, sem vagas, sem "Lotado" e sem lista de espera.
+    const g10 = content.find((c) => c.includes('Higiene e banho no leito')) ?? '';
+    expect(g10).toContain('12 inscritos');
+    expect(g10).toContain('Aberta');
+    expect(g10).not.toMatch(/vagas|Lotad|lista de espera/);
+    const g9 = content.find((c) => c.includes('Primeiros socorros em casa')) ?? '';
+    expect(g9).toContain('2 inscritos');
+    expect(g9).toContain('Primeiros socorros');
     expect(text(app)).not.toMatch(FORBIDDEN_WORDS);
+  });
+
+  it('AC-R27-91: o filtro de tema lista só os temas de capacitação e, aplicado, mostra só capacitações', async () => {
+    const app = await bootApp({ userId: 'u1', url: '/app/grupos' });
+    const options = Array.from((q(app, '[data-role="theme-filter"]') as HTMLSelectElement).querySelectorAll('option')).map((o) => o.textContent?.trim());
+    expect(options).toEqual([
+      'Todos os temas',
+      'Primeiros socorros',
+      'Higiene e banho no leito',
+      'Prevenção de quedas',
+      'Administração segura de medicamentos',
+      'Alimentação e prevenção de engasgo',
+      'Comunicação com pessoas com demência',
+    ]);
+    expect((q(app, '[data-role="theme-filter"]') as HTMLSelectElement).querySelector('optgroup')).toBeNull();
+    await app.router.navigateByUrl('/app/grupos?tema=fall_prevention');
+    await settle(app.fixture);
+    const filtered = text(app, 'app-data-table');
+    expect(filtered).toContain('Prevenção de quedas');
+    expect(filtered).not.toContain('Terapia em grupo com');
+    expect(filtered).not.toContain('Primeiros socorros em casa');
+    // Um tema antigo de terapia no endereço não mostra terapia nenhuma.
+    await app.router.navigateByUrl('/app/grupos?tema=caregiver_burden');
+    await settle(app.fixture);
+    expect(text(app, 'app-data-table')).not.toContain('Terapia em grupo com');
   });
 
   it('atividade cancelada e rascunho existem e aparecem nos filtros (AC-M07-11)', async () => {
     const app = await bootApp({ userId: 'u1', url: '/app/grupos?estado=cancelled' });
     expect(text(app, 'app-data-table')).toContain('Administração segura de medicamentos');
-    expect(text(app, 'app-data-table')).not.toContain('Sobrecarga e autocuidado');
+    expect(text(app, 'app-data-table')).not.toContain('Terapia em grupo com Jessica Rosa');
     await app.router.navigateByUrl('/app/grupos?estado=draft');
     await settle(app.fixture);
-    expect(text(app, 'app-data-table')).toContain('Prevenção de conflitos familiares');
+    expect(text(app, 'app-data-table')).toContain('Terapia em grupo com Isabelle Ramos');
     await app.router.navigateByUrl('/app/grupos?visao=calendario');
     await settle(app.fixture);
     expect(q(app, '[data-role="month-label"]')).toBeTruthy();
@@ -72,8 +118,8 @@ describe('M07 programação (SCR-M07-01, AC-M07-11, AC-M07-04)', () => {
 
   it('o psicólogo vê por padrão os grupos que conduz; o atendimento não cria nem abre os indicadores', async () => {
     const jessica = await bootApp({ userId: 'u3', url: '/app/grupos' });
-    expect(text(jessica, 'app-data-table')).toContain('Sobrecarga e autocuidado');
-    expect(text(jessica, 'app-data-table')).not.toContain('Lidar com as perdas');
+    expect(text(jessica, 'app-data-table')).toContain('Terapia em grupo com Jessica Rosa');
+    expect(text(jessica, 'app-data-table')).not.toContain('Terapia em grupo com Marina Gomes');
     expect(q(jessica, '[data-role="new-activity"]')).toBeTruthy();
     TestBed.resetTestingModule();
     const support = await bootApp({ userId: 'u7', url: '/app/grupos' });
@@ -262,16 +308,41 @@ describe('M07 nova atividade (SCR-M07-02, AC-M07-06, AC-M07-10)', () => {
     expect(ok.ok && ok.value.minPlan).toBe('cuida');
   });
 
-  it('só os 8 temas de grupo e os 6 de capacitação são oferecidos e aceitos (AC-M07-10)', async () => {
+  it('só os 6 temas de capacitação são oferecidos e aceitos; a terapia em grupo não tem título, tema nem deixa de ter vagas (AC-M07-10, AC-R27-90 e 101)', async () => {
     const app = await bootApp({ userId: 'u1', url: '/app/grupos/novo' });
     const svc = TestBed.inject(GroupsService);
+    // Sem tipo escolhido, título, tema e vagas ainda não existem.
+    expect(q(app, '[data-role="theme"]')).toBeNull();
+    expect(q(app, '[data-role="title"]')).toBeNull();
+    expect(q(app, '[data-role="capacity"]')).toBeNull();
+    // Capacitação: título e tema; sem vagas.
     click(app.root.querySelectorAll<HTMLElement>('app-radio-group input[type="radio"]')[0]);
     await settle(app.fixture);
     const theme = q(app, '[data-role="theme"]') as HTMLSelectElement;
     expect(theme.querySelectorAll('option').length).toBe(1 + 6);
+    expect(q(app, '[data-role="title"]')).toBeTruthy();
+    expect(q(app, '[data-role="capacity"]')).toBeNull();
+    expect(text(app, '[data-role="activity-form"]')).not.toContain('Vagas');
+    // Terapia em grupo: sem título e sem tema; com vagas (padrão 12) e o nome composto na pré-visualização.
     click(app.root.querySelectorAll<HTMLElement>('app-radio-group input[type="radio"]')[1]);
     await settle(app.fixture);
-    expect((q(app, '[data-role="theme"]') as HTMLSelectElement).querySelectorAll('option').length).toBe(1 + 8);
+    expect(q(app, '[data-role="theme"]')).toBeNull();
+    expect(q(app, '[data-role="title"]')).toBeNull();
+    expect(text(app, '[data-role="activity-form"]')).not.toMatch(/Tema|Título/);
+    expect((q(app, '[data-role="capacity"]') as HTMLInputElement).value).toBe('12');
+    expect(text(app, '[data-role="preview-name"]')).toContain('Terapia em grupo');
+    // O serviço ignora título e tema enviados para terapia e grava o título fixo, sem tema.
+    const forged = svc.save(therapyForm(svc, { title: 'Sobrecarga e autocuidado', theme: 'caregiver_burden' }), false);
+    expect(forged.ok).toBe(true);
+    expect(forged.ok && forged.value.title).toBe('Terapia em grupo');
+    expect(forged.ok && forged.value.theme).toBeUndefined();
+    expect(forged.ok && forged.value.capacity).toBe(6);
+    expect(svc.save(therapyForm(svc, { title: '', theme: '' }), false).ok).toBe(true);
+    // Vagas da terapia: obrigatórias, de 1 a 60.
+    [null, 0, 61, 2.5].forEach((capacity) => {
+      const result = svc.save(therapyForm(svc, { capacity }), false);
+      expect(result.ok === false && result.errors.some((e) => e.field === 'capacity'), String(capacity)).toBe(true);
+    });
     const form: ActivityForm = {
       ...svc.emptyForm(),
       kind: 'training',
@@ -289,6 +360,20 @@ describe('M07 nova atividade (SCR-M07-02, AC-M07-06, AC-M07-10)', () => {
     expect(wrong.ok === false && wrong.errors.some((e) => e.field === 'theme')).toBe(true);
     const right = svc.save({ ...form, theme: 'first_aid' }, false);
     expect(right.ok && right.value.status).toBe('draft');
+    // A capacitação não guarda vagas, venha o que vier no formulário (AC-R27-99).
+    expect(right.ok && right.value.capacity).toBeUndefined();
+    expect(right.ok && right.value.theme).toBe('first_aid');
+    expect(svc.save({ ...form, theme: 'first_aid', capacity: null }, false).ok).toBe(true);
+    expect(svc.save({ ...form, theme: 'first_aid', title: '' }, false).ok).toBe(false);
+    // Editar uma capacitação antiga não mostra vagas; a terapia mostra as dela.
+    if (right.ok) {
+      expect(svc.formOf(right.value)).toMatchObject({ kind: 'training', title: 'Capacitação de apoio na rotina', theme: 'first_aid' });
+      await app.router.navigateByUrl(`/app/grupos/${right.value.id}/editar`);
+      await settle(app.fixture);
+      expect(q(app, '[data-role="capacity"]')).toBeNull();
+      expect((q(app, '[data-role="title"]') as HTMLInputElement).value).toBe('Capacitação de apoio na rotina');
+    }
+    expect(svc.formOf(app.db.activities.require('act_0001'))).toMatchObject({ kind: 'group_therapy', title: '', theme: '', capacity: 6 });
   });
 
   it('o valor da capacitação avulsa: o campo aparece só na capacitação, é obrigatório, grava priceCents e o detalhe mostra o valor', async () => {
@@ -366,8 +451,14 @@ describe('M07 nova atividade (SCR-M07-02, AC-M07-06, AC-M07-10)', () => {
     const svc = TestBed.inject(GroupsService);
     const guest = svc.save(therapyForm(svc, { leaderType: 'guest', guestName: 'Convidado Exemplo' }), true);
     expect(guest.ok).toBe(false);
-    const promise = svc.save(therapyForm(svc, { title: 'Grupo com resultado garantido' }), true);
+    // A promessa de resultado é barrada no título da capacitação (a terapia em grupo não tem título para divulgar).
+    const promise = svc.save(
+      { ...svc.emptyForm(), kind: 'training', title: 'Capacitação com resultado garantido', theme: 'first_aid', leaderType: 'guest', guestName: 'Convidado Exemplo', mode: 'online', priceCents: 5000, meetings: [{ date: '2026-12-02', start: '19:00', end: '20:00' }] },
+      true,
+    );
     expect(promise.ok === false && promise.errors.find((e) => e.field === 'title')?.message).toContain('prometer resultado terapêutico');
+    const ignored = svc.save(therapyForm(svc, { title: 'Grupo com resultado garantido' }), false);
+    expect(ignored.ok && ignored.value.title).toBe('Terapia em grupo');
     TestBed.inject(GroupMembershipService);
     const inactive = svc.save(therapyForm(svc), true);
     expect(inactive.ok).toBe(true);
@@ -398,7 +489,7 @@ describe('M07 nova atividade (SCR-M07-02, AC-M07-06, AC-M07-10)', () => {
     const app = await bootApp({ userId: 'u1', url: '/app/grupos/novo' });
     expect(q(app, '[data-role="draft-banner"]')).toBeNull();
     const drafts = TestBed.inject(DraftService);
-    drafts.save('activity', 'novo', { ...TestBed.inject(GroupsService).emptyForm(), title: 'Rascunho guardado' });
+    drafts.save('activity', 'novo', { ...TestBed.inject(GroupsService).emptyForm(), kind: 'training', title: 'Rascunho guardado' });
     await app.router.navigateByUrl('/app/grupos');
     await settle(app.fixture);
     await app.router.navigateByUrl('/app/grupos/novo');
@@ -407,6 +498,57 @@ describe('M07 nova atividade (SCR-M07-02, AC-M07-06, AC-M07-10)', () => {
     click(q(app, '[data-role="resume-draft"]'));
     await settle(app.fixture);
     expect((q(app, '[data-role="title"]') as HTMLInputElement).value).toBe('Rascunho guardado');
+  });
+});
+
+describe('rodada de 27/11/2026: terapia sem tema e capacitação sem vagas nas telas da equipe', () => {
+  it('AC-R27-102: o detalhe da capacitação mostra os inscritos, sem vagas, sem "Lotado" e sem a seção da lista de espera', async () => {
+    const app = await bootApp({ userId: 'u1', url: '/app/grupos/act_0010' });
+    expect(q(app, 'h1')?.textContent).toContain('Higiene e banho no leito');
+    expect(text(app, '[data-role="seats"]')).toBe('12 inscritos');
+    expect(text(app, '[data-role="kpi-enrolled"]')).toContain('12');
+    expect(text(app, '[data-role="kpi-enrolled"]')).toContain('sem limite de vagas');
+    expect(q(app, '[data-role="kpi-waitlist"]')).toBeNull();
+    expect(q(app, '[data-role="kpi-fill"]')).toBeNull();
+    expect(q(app, '[data-role="waitlist"]')).toBeNull();
+    expect(q(app, '[data-role="capacity"]')).toBeNull();
+    expect(text(app, '[data-role="theme"]')).toBe('Higiene e banho no leito');
+    expect(text(app)).not.toMatch(/Lotad|[Ll]ista de espera|de \d+ vagas/);
+    // A gaveta de inscrição nunca oferece a lista de espera e a conferência "Vaga" diz que não há limite.
+    expect(q(app, '[data-role="enroll"]')?.textContent).toContain('Inscrever');
+    expect(q(app, '[data-role="enroll"]')?.textContent).not.toContain('lista de espera');
+    const svc = TestBed.inject(GroupsService);
+    const seats = svc.checksFor(app.db.activities.require('act_0010'), { caregiverId: 'cg_0003' }).find((c) => c.id === 'seats');
+    expect(seats).toMatchObject({ state: 'ok', text: 'Capacitação não tem limite de vagas.' });
+    // A 13ª inscrição pela equipe entra como inscrita; cancelar uma inscrição não promove ninguém.
+    const thirteenth = svc.enroll({ activityId: 'act_0010', caregiverId: 'cg_0003', ...accepted });
+    expect(thirteenth.ok && thirteenth.value.waitlisted).toBe(false);
+    expect(thirteenth.ok && thirteenth.value.enrollment.status).toBe('enrolled');
+    expect(app.db.activities.require('act_0010').status).toBe('open');
+    const first = app.db.activityEnrollments.find((e) => e.activityId === 'act_0010' && e.caregiverId === 'cg_0030');
+    expect(svc.promotionPreview(first?.id ?? '')).toBeUndefined();
+    const cancelled = svc.cancelEnrollment(first?.id ?? '');
+    expect(cancelled.ok && cancelled.value.promoted).toEqual([]);
+    expect(svc.statsOf(app.db.activities.require('act_0010'))).toMatchObject({ holders: 12, waitlisted: 0, capacity: null, fillPercent: null });
+  });
+
+  it('AC-R27-84 e 87: o detalhe da terapia em grupo usa o nome composto e a linha de dia e hora, sem tema', async () => {
+    const app = await bootApp({ userId: 'u3', url: '/app/grupos/act_0001' });
+    expect(q(app, 'h1')?.textContent).toContain('Terapia em grupo com Jessica Rosa');
+    expect(text(app, '[data-role="schedule-line"]')).toBe('sábados às 14:00');
+    expect(q(app, '[data-role="theme"]')).toBeNull();
+    expect(text(app)).not.toMatch(/Tema|Sobrecarga/);
+    // A terapia continua com vagas, lotação e lista de espera.
+    expect(text(app, '[data-role="capacity"]')).toBe('6');
+    expect(q(app, '[data-role="waitlist"]')).toBeTruthy();
+    expect(text(app, '[data-role="seats"]')).toBe('Lotado: 6 de 6, 2 na lista de espera');
+    expect(text(app, '[data-role="kpi-enrolled"]')).toContain('de 6 vagas');
+  });
+
+  it('AC-R27-87: a presença e a gaveta de inscrição usam o mesmo nome composto', async () => {
+    const app = await bootApp({ userId: 'u5', url: '/app/grupos/act_0003/presenca' });
+    expect(text(app)).toContain('Terapia em grupo com Marina Gomes, quartas às 16:00');
+    expect(text(app)).not.toContain('Lidar com as perdas');
   });
 });
 
@@ -469,8 +611,18 @@ describe('M07 presença e indicadores (SCR-M07-05 e 06, AC-M07-08)', () => {
     // A sócia vê o mesmo número nos indicadores.
     TestBed.resetTestingModule();
     const partner = await bootApp({ userId: 'u1', url: '/app/grupos/indicadores' });
-    expect(text(partner, '[data-role="indicators-table"]')).toContain('Sobrecarga e autocuidado');
+    const table = text(partner, '[data-role="indicators-table"]');
+    expect(table).toContain('Terapia em grupo com Jessica Rosa, sábados às 14:00');
+    expect(table).not.toContain('Sobrecarga e autocuidado');
     expect(text(partner, '[data-role="kpi-fill"]')).toMatch(/\d+,\d%/);
+    // AC-R27-103: na capacitação a coluna de vagas diz que não há limite e o preenchimento não se aplica.
+    const row = (id: string): string => text(partner, `[data-role="indicators-table"] tr[data-activity="${id}"]`);
+    expect(text(partner, '[data-activity="act_0010"] [data-role="capacity"]')).toBe('sem limite');
+    expect(text(partner, '[data-activity="act_0010"] [data-role="fill"]')).toBe('não se aplica');
+    expect(row('act_0010')).toContain('12');
+    // Na terapia em grupo as vagas e o preenchimento continuam: a G1 tem 6 de 6.
+    expect(text(partner, '[data-activity="act_0001"] [data-role="capacity"]')).toBe('6');
+    expect(text(partner, '[data-activity="act_0001"] [data-role="fill"]')).toBe('100,0%');
   });
 
   it('marcar o encontro como realizado passa a atividade a em andamento; encerrar fecha e dá o estado final a cada inscrito', async () => {

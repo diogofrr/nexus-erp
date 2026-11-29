@@ -1,5 +1,5 @@
 /**
- * Encontros (docs/20: capacitações e terapia em grupo; G1 a G10, sem G4), governança (5.14: 10 POPs,
+ * Encontros (docs/20: capacitações e terapia em grupo; G1 a G10, sem G4, e G12 a G15), governança (5.14: 10 POPs,
  * 12 riscos, formação, conteúdos, normas) e piloto (5.15: 15 cuidadores com TCLE).
  */
 import { addMonths } from '../clock/date-utils';
@@ -8,6 +8,7 @@ import {
   ActivityEnrollment,
   ActivityKind,
   ActivityMeeting,
+  TrainingTheme,
   GuidanceContent,
   ID,
   NormReference,
@@ -18,6 +19,7 @@ import {
   RiskItem,
   TrainingEvent,
 } from '../models';
+import { GROUP_THERAPY_TITLE } from '../rules/activity-labels';
 import { popReviewState } from '../rules/governance';
 import { SINGLE_PRICES_CENTS, meetingsInMonth, monthOf } from '../rules/plan-quotas';
 import { POP05_STEPS, POP07_STEPS } from '../rules/pop05';
@@ -31,17 +33,29 @@ const CONFIDENTIALITY =
 /**
  * A programação do seed (docs/20; relativa a hoje, D0):
  *
- * | Id | Tipo | Título | Situação | Inscritos |
+ * A terapia em grupo NÃO tem tema (rodada de 27/11/2026, ponto 8): o título gravado é sempre "Terapia em grupo" e o que
+ * distingue uma turma é quem conduz e o dia e a hora. Cada um dos 7 psicólogos conduz ao menos uma turma visível (ponto 1).
+ * A capacitação NÃO tem vagas, lotação nem lista de espera (ponto 9).
+ *
+ * | Id | Tipo | Quem conduz ou título | Situação | Inscritos |
  * |---|---|---|---|---|
- * | G1 | terapia em grupo | Sobrecarga e autocuidado (presencial, 6 vagas, quinzenal: D+3, D+17, D+31) | lotada | Ana, Rita e mais 4 (Cuida e Sustenta); Lourdes e Elza na lista de espera |
- * | G2 | capacitação | Prevenção de quedas (presencial, 12 vagas, D+10 e D+17) | aberta | 7 do Cuida e Sustenta (incluída) e Maria (Essencial, incluída: 2 encontros cabem na cota de 2) |
- * | G3 | terapia em grupo | Lidar com as perdas, em grupo (presencial, 8 vagas, quinzenal desde D-21) | em andamento | Lourdes, Elza e mais 2 (Sustenta) |
+ * | G1 | terapia em grupo | Jessica Rosa (presencial, 6 vagas, quinzenal: D+3, D+17, D+31) | lotada | Ana, Rita e mais 4 (Cuida e Sustenta); Lourdes e Elza na lista de espera |
+ * | G2 | capacitação | Prevenção de quedas (presencial, D+10 e D+17) | aberta | 7 do Cuida e Sustenta (incluída) e Maria (Essencial, incluída: 2 encontros cabem na cota de 2) |
+ * | G3 | terapia em grupo | Marina Gomes (presencial, 8 vagas, quinzenal desde D-21) | em andamento | Lourdes, Elza e mais 2 (Sustenta) |
  * | G5 | capacitação | Comunicação com pessoas com demência (on-line, D-60) | encerrada | 9 presentes, 2 ausentes |
  * | G6 | capacitação | Administração segura de medicamentos (on-line) | cancelada | 3 inscrições canceladas |
- * | G7 | terapia em grupo | Prevenção de conflitos familiares (on-line) | rascunho | ninguém |
- * | G8 | terapia em grupo | Organização da rotina (on-line, 12 vagas, quinzenal: D+6, D+20, D+34) | aberta | ninguém (12 vagas) |
- * | G9 | capacitação | Primeiros socorros em casa (on-line, 12 vagas, D+8) | aberta | 2 do Cuida |
- * | G10 | capacitação | Higiene e banho no leito (presencial, 10 vagas, D+12 e D+19) | lotada | 10 do Livre (avulsa, R$ 80,00 a capacitação); 2 na lista de espera |
+ * | G7 | terapia em grupo | Isabelle Ramos (on-line) | rascunho | ninguém |
+ * | G8 | terapia em grupo | Gustavo Medeiros (on-line, 12 vagas, quinzenal: D+6, D+20, D+34) | aberta | ninguém (12 vagas) |
+ * | G9 | capacitação | Primeiros socorros em casa (on-line, D+8) | aberta | 2 do Cuida |
+ * | G10 | capacitação | Higiene e banho no leito (presencial, D+12 e D+19) | aberta | 12 do Livre (avulsa, R$ 80,00 a capacitação) |
+ * | G12 | terapia em grupo | Isabelle Ramos (on-line, 12 vagas, quinzenal: D+5, D+19, D+33, às 19:00) | aberta | ninguém |
+ * | G13 | terapia em grupo | João Eduardo (on-line, 12 vagas, quinzenal: D+7, D+21, D+35, às 18:00) | aberta | ninguém |
+ * | G14 | terapia em grupo | Maria José (on-line, 12 vagas, quinzenal: D+9, D+23, D+37, às 19:00) | aberta | ninguém |
+ * | G15 | terapia em grupo | Luzia Luzdalma (on-line, 12 vagas, quinzenal: D+4, D+18, D+32, às 20:00) | aberta | ninguém |
+ *
+ * As turmas G12 a G15 são on-line (não ocupam sala), ficam fora do horário da agenda individual (08:00 às 18:00), não têm
+ * inscritos e entram no fim, sem sortear: as cotas das personas e a sequência do gerador não mudam. Os ids 4 e 11 foram
+ * das rodas removidas e não se reaproveitam.
  *
  * As cotas do mês (docs/20) ficam coerentes: Ana usa os 2 encontros de terapia em grupo de novembro na G1 (a G8 fica
  * avulsa para ela); Lourdes e Elza usam os 2 na G3; Maria usa as 2 capacitações do Essencial na G2; João não está em nenhum encontro.
@@ -70,28 +84,29 @@ export function buildGroups(s: SeedState): void {
       done: k < doneCount,
     }));
 
+  /** `titleAndTheme`: só a capacitação tem título e tema. `capacity`: só a terapia em grupo tem vagas. */
   const activity = (
     n: number,
     kind: ActivityKind,
-    title: string,
-    theme: Activity['theme'],
+    titleAndTheme: { title: string; theme: TrainingTheme } | null,
     leader: Activity['leaders'][number],
     mode: Activity['mode'],
-    capacity: number,
+    capacity: number | null,
     status: Activity['status'],
     meetingList: ActivityMeeting[],
     extra: Partial<Activity> = {},
   ): void => {
+    const training = kind === 'training' && titleAndTheme !== null;
     c.activities.push(
       ctx.entity<Activity>(activityId(n), ctx.dt(-60), {
         kind,
-        title,
-        theme,
+        title: training ? titleAndTheme.title : GROUP_THERAPY_TITLE,
+        ...(training ? { theme: titleAndTheme.theme } : {}),
         character: kind === 'group_therapy' ? 'psychotherapy' : 'guidance',
         leaders: [leader],
         mode,
         meetings: meetingList,
-        capacity,
+        ...(kind === 'group_therapy' && capacity !== null ? { capacity } : {}),
         status,
         minPlan: kind === 'group_therapy' ? 'cuida' : null,
         requiresEligibility: false,
@@ -111,69 +126,70 @@ export function buildGroups(s: SeedState): void {
     ...(PSYCHOLOGIST[key].crp ? { professionalRegistration: `${PSYCHOLOGIST[key].crp} (fictício)` } : {}),
   });
 
-  activity(1, 'group_therapy', 'Sobrecarga e autocuidado', 'caregiver_burden', psy('jessica'), 'in_person', 6, 'full', meetings(1, 3, 3, 0, '14:00', 14));
+  activity(1, 'group_therapy', null, psy('jessica'), 'in_person', 6, 'full', meetings(1, 3, 3, 0, '14:00', 14));
   activity(
     2,
     'training',
-    'Prevenção de quedas',
-    'fall_prevention',
+    { title: 'Prevenção de quedas', theme: 'fall_prevention' },
     { type: 'provider', id: providerId(1), name: 'Dra. Renata Sampaio (profissional parceira)' },
     'in_person',
-    12,
+    null,
     'open',
     meetings(2, 10, 2, 0),
     { roomId: ROOM.ipe },
   );
-  activity(3, 'group_therapy', 'Lidar com as perdas, em grupo', 'emotional_health', psy('marina'), 'in_person', 8, 'in_progress', meetings(3, -21, 6, 2, '16:00', 14), {
+  activity(3, 'group_therapy', null, psy('marina'), 'in_person', 8, 'in_progress', meetings(3, -21, 6, 2, '16:00', 14), {
     roomId: ROOM.ipe,
   });
   activity(
     5,
     'training',
-    'Comunicação com pessoas com demência',
-    'dementia_communication',
+    { title: 'Comunicação com pessoas com demência', theme: 'dementia_communication' },
     { type: 'guest', name: 'Dr. Augusto Pedrosa (convidado)' },
     'online',
-    12,
+    null,
     'finished',
     meetings(5, -60, 1, 1, '19:00'),
   );
   activity(
     6,
     'training',
-    'Administração segura de medicamentos',
-    'safe_medication',
+    { title: 'Administração segura de medicamentos', theme: 'safe_medication' },
     { type: 'provider', id: providerId(7), name: 'Enf. Priscila Gouveia' },
     'online',
-    12,
+    null,
     'cancelled',
     meetings(6, 20, 2, 0, '19:00'),
   );
-  activity(7, 'group_therapy', 'Prevenção de conflitos familiares', 'family_conflict_prevention', psy('isabelle'), 'online', 12, 'draft', meetings(7, 30, 4, 0, '19:00'));
-  activity(8, 'group_therapy', 'Organização da rotina', 'routine_organization', psy('gustavo'), 'online', 12, 'open', meetings(8, 6, 3, 0, '19:00', 14));
+  activity(7, 'group_therapy', null, psy('isabelle'), 'online', 12, 'draft', meetings(7, 30, 4, 0, '19:00'));
+  activity(8, 'group_therapy', null, psy('gustavo'), 'online', 12, 'open', meetings(8, 6, 3, 0, '19:00', 14));
   activity(
     9,
     'training',
-    'Primeiros socorros em casa',
-    'first_aid',
+    { title: 'Primeiros socorros em casa', theme: 'first_aid' },
     { type: 'provider', id: providerId(7), name: 'Enf. Priscila Gouveia' },
     'online',
-    12,
+    null,
     'open',
     meetings(9, 8, 1, 0, '19:00'),
   );
   activity(
     10,
     'training',
-    'Higiene e banho no leito',
-    'bed_bath_hygiene',
+    { title: 'Higiene e banho no leito', theme: 'bed_bath_hygiene' },
     { type: 'provider', id: providerId(7), name: 'Enf. Priscila Gouveia' },
     'in_person',
-    10,
-    'full',
+    null,
+    'open',
     meetings(10, 12, 2, 0, '09:00'),
     { roomId: ROOM.ipe },
   );
+  // Ponto 1 (rodada de 27/11/2026): cada um dos 7 psicólogos conduz ao menos uma turma visível. Turmas novas on-line,
+  // abertas, depois das 18:00 (fora da agenda individual) e sem inscritos. Entram no fim e sem sortear.
+  activity(12, 'group_therapy', null, psy('isabelle'), 'online', 12, 'open', meetings(12, 5, 3, 0, '19:00', 14));
+  activity(13, 'group_therapy', null, psy('joao'), 'online', 12, 'open', meetings(13, 7, 3, 0, '18:00', 14));
+  activity(14, 'group_therapy', null, psy('mariaJose'), 'online', 12, 'open', meetings(14, 9, 3, 0, '19:00', 14));
+  activity(15, 'group_therapy', null, psy('luzia'), 'online', 12, 'open', meetings(15, 4, 3, 0, '20:00', 14));
 
   /** Encontros da atividade no mês do primeiro encontro (o que a cota cobre ou o que se paga avulso). */
   const monthMeetings = (act: Activity): number => {
@@ -229,10 +245,9 @@ export function buildGroups(s: SeedState): void {
   [8, 9, 21].forEach((n) => enroll(6, { caregiver: n }, 'cancelled'));
   // G9 capacitação on-line: 2 do Cuida.
   [21, 22].forEach((n) => enroll(9, { caregiver: n }, 'enrolled'));
-  // G10 capacitação lotada: 10 do Livre (avulsa) e 2 na fila.
-  [30, 31, 32, 33, 34, 35, 36, 37, 38, 39].forEach((n) => enroll(10, { caregiver: n }, 'enrolled', {}, true));
-  enroll(10, { caregiver: 40 }, 'waitlist', { waitlistPosition: 1 }, true);
-  enroll(10, { caregiver: 41 }, 'waitlist', { waitlistPosition: 2 }, true);
+  // G10 capacitação aberta: 12 do Livre, todas avulsas. Capacitação não tem vagas nem lista de espera (ponto 9): os 2
+  // que antes ficavam na fila entram como inscritos.
+  [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41].forEach((n) => enroll(10, { caregiver: n }, 'enrolled', {}, true));
 }
 
 interface PopDef {

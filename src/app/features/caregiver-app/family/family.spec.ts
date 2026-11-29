@@ -139,7 +139,7 @@ describe('Família (UX C20)', () => {
         elderId,
         title: 'Consulta com o cardiologista',
         at: '2026-11-04T18:30:00-03:00',
-        kind: 'medical',
+        kind: 'appointment',
         reminder: true,
         place: 'Clínica Movimento Vital',
       });
@@ -147,14 +147,14 @@ describe('Família (UX C20)', () => {
         elderId,
         title: 'Retorno',
         at: '2026-11-11T10:00:00-03:00',
-        kind: 'medical',
+        kind: 'appointment',
         reminder: true,
       });
       app.db.careAppointments.create({
         elderId,
         title: 'Longe demais',
         at: '2026-11-12T10:00:00-03:00',
-        kind: 'medical',
+        kind: 'appointment',
         reminder: true,
       });
       await flush();

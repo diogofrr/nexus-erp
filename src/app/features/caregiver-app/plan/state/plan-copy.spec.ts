@@ -99,13 +99,13 @@ describe('textos de Meu plano (docs/20; UX C18 e B9)', () => {
 
   it('descer vale no fim do ciclo e diz as turmas que a pessoa deixa', () => {
     const copy = changeCopy(
-      quote({ from: 'cuida', to: 'essencial', kind: 'downgrade', lostGroups: [{ activityId: 'act_1', title: 'Sobrecarga e autocuidado', startDate: '2026-12-03' }] }),
+      quote({ from: 'cuida', to: 'essencial', kind: 'downgrade', lostGroups: [{ activityId: 'act_1', title: 'Terapia em grupo com Jessica Rosa', startDate: '2026-12-03' }] }),
       price,
     );
     expect(copy.heading).toBe('Mudar para o Essencial no fim do ciclo?');
     expect(copy.lines).toEqual([
       'Vale no fim do ciclo, em 18/11/2026. Até lá, o Cuida continua, inclusive a terapia em grupo.',
-      'Você sai das turmas de terapia em grupo que começam depois dessa data: Sobrecarga e autocuidado (03/12). As turmas em andamento continuam até o fim do ciclo.',
+      'Você sai das turmas de terapia em grupo que começam depois dessa data: Terapia em grupo com Jessica Rosa (03/12). As turmas em andamento continuam até o fim do ciclo.',
       'Se mudar de ideia, é só mudar de plano de novo.',
     ]);
     expect(copy.showNotice).toBe(false);

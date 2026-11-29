@@ -1,4 +1,4 @@
-import { Activity, ActivityEnrollment, ActivityKind, ActivityStatus, GroupTheme, TrainingTheme } from '@core/models';
+import { Activity, ActivityEnrollment, ActivityKind, ActivityStatus, TrainingTheme } from '@core/models';
 import type { BadgeVariant, IconName } from '@shared/ui';
 
 /** Textos de tela de grupos e capacitações (pt-BR, tom da marca, sem promessa de resultado terapêutico). */
@@ -8,19 +8,10 @@ export const KIND_LABELS: Readonly<Record<ActivityKind, string>> = {
   group_therapy: 'Terapia em grupo',
 };
 
-/** Temas dos grupos (RN-GRP-05): os únicos oferecidos para a terapia em grupo. */
-export const GROUP_THEMES: readonly GroupTheme[] = [
-  'caregiver_burden',
-  'communication_with_elder',
-  'routine_organization',
-  'handling_difficult_situations',
-  'self_care',
-  'emotional_health',
-  'family_conflict_prevention',
-  'basic_care_guidance',
-];
-
-/** Temas das capacitações (RN-GRP-06). */
+/**
+ * Temas das capacitações (RN-GRP-06). A terapia em grupo NÃO tem tema (rodada de 27/11/2026, ponto 8: RN-GRP-05 revogada
+ * para ela): o nome dela é "Terapia em grupo com {quem conduz}" e vem de `activityName` (`@core/rules/activity-labels`).
+ */
 export const TRAINING_THEMES: readonly TrainingTheme[] = [
   'first_aid',
   'bed_bath_hygiene',
@@ -30,15 +21,7 @@ export const TRAINING_THEMES: readonly TrainingTheme[] = [
   'dementia_communication',
 ];
 
-export const THEME_LABELS: Readonly<Record<GroupTheme | TrainingTheme, string>> = {
-  caregiver_burden: 'Sobrecarga do cuidador',
-  communication_with_elder: 'Comunicação com a pessoa idosa',
-  routine_organization: 'Organização da rotina',
-  handling_difficult_situations: 'Manejo de situações difíceis',
-  self_care: 'Autocuidado',
-  emotional_health: 'Saúde emocional',
-  family_conflict_prevention: 'Prevenção de conflitos familiares',
-  basic_care_guidance: 'Orientações básicas sobre o cuidado',
+export const THEME_LABELS: Readonly<Record<TrainingTheme, string>> = {
   first_aid: 'Primeiros socorros',
   bed_bath_hygiene: 'Higiene e banho no leito',
   fall_prevention: 'Prevenção de quedas',
@@ -47,9 +30,19 @@ export const THEME_LABELS: Readonly<Record<GroupTheme | TrainingTheme, string>> 
   dementia_communication: 'Comunicação com pessoas com demência',
 };
 
-/** Os temas permitidos para o tipo (AC-M07-10: só os conjuntos de RN-GRP-05 e 06 são oferecidos). */
-export function themesFor(kind: ActivityKind): readonly (GroupTheme | TrainingTheme)[] {
-  return kind === 'training' ? TRAINING_THEMES : GROUP_THEMES;
+/** O tipo tem tema? Só a capacitação. */
+export function kindHasTheme(kind: ActivityKind | null | undefined): boolean {
+  return kind === 'training';
+}
+
+/** Os temas permitidos para o tipo (AC-M07-10: só os de RN-GRP-06, e só na capacitação; a terapia em grupo não tem tema). */
+export function themesFor(kind: ActivityKind): readonly TrainingTheme[] {
+  return kindHasTheme(kind) ? TRAINING_THEMES : [];
+}
+
+/** O nome do tema de uma atividade; texto vazio quando ela não tem tema (terapia em grupo). */
+export function themeLabelOf(activity: Pick<Activity, 'theme'>): string {
+  return activity.theme ? (THEME_LABELS[activity.theme] ?? '') : '';
 }
 
 export function isThemeAllowed(kind: ActivityKind, theme: string): boolean {

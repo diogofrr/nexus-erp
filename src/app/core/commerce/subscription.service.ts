@@ -8,6 +8,8 @@ import { Database } from '../data/database';
 import { currentSubscriptionOf, planIdOfCaregiver } from '../data/plan-lookup';
 import { formatDate } from '../format/format';
 import { GroupMembershipService } from '../groups/group-membership.service';
+import { NetworkAccessService } from '../network/network-access.service';
+import { activityName } from '../rules/activity-labels';
 import {
   Activity,
   BenefitCard,
@@ -98,6 +100,7 @@ export class SubscriptionError extends Error {
 
 export interface LostGroup {
   activityId: ID;
+  /** O nome que a tela mostra (`activityName`): "Terapia em grupo com Jessica Rosa". A terapia em grupo não tem tema. */
   title: string;
   startDate: ISODate;
 }
@@ -151,6 +154,7 @@ export class SubscriptionService {
   private readonly audit = inject(AuditLogService);
   private readonly session = inject(SessionStore);
   private readonly membership = inject(GroupMembershipService);
+  private readonly networkAccess = inject(NetworkAccessService);
   private readonly ownership = inject(CaregiverOwnership);
 
   // ===== Leitura =====
@@ -444,6 +448,8 @@ export class SubscriptionService {
         }
         // O plano caiu: o M07 tira o cuidador das turmas futuras a que o novo plano não dá acesso (AC-M07-09).
         this.membership.reconcilePlanLoss(sub.caregiverId);
+        // Sem Rede no plano novo (o Livre): os pedidos ainda sem resposta são cancelados com motivo (AC-R27-132).
+        this.networkAccess.reconcilePlanLoss(sub.caregiverId);
         this.audit.write(
           'update',
           'subscription',
@@ -544,7 +550,7 @@ export class SubscriptionService {
         const activity = this.db.activities.get(e.activityId);
         const start = activity ? this.firstMeetingDate(activity) : null;
         return activity && activity.minPlan === 'cuida' && start && compareDates(start, effectiveAt) > 0
-          ? [{ activityId: activity.id, title: activity.title, startDate: start }]
+          ? [{ activityId: activity.id, title: activityName(activity), startDate: start }]
           : [];
       });
   }

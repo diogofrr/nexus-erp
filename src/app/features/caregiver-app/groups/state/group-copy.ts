@@ -1,14 +1,14 @@
 /**
  * Textos e pequenas contas de tela de Encontros do aplicativo do cuidador (docs/20; UX C10). Funções puras: nada de regra
- * de negócio aqui (a inscrição, a lista de espera, as cotas e o acesso por plano são do núcleo). Os rótulos de tipo, de
- * caráter e de tema vêm do módulo de grupos da equipe, para a equipe e o cuidador falarem do mesmo jeito.
+ * de negócio aqui (a inscrição, a lista de espera, as cotas e o acesso por plano são do núcleo). Os rótulos de tipo e de
+ * caráter vêm do módulo de grupos da equipe, para a equipe e o cuidador falarem do mesmo jeito. A terapia em grupo não tem
+ * tema (rodada de 27/11/2026): o nome de cada encontro vem de `activityName` (`core/rules/activity-labels.ts`).
  */
 import { Activity, ActivityKind, ActivityLeader, PlanId, Room } from '../../../../core/models';
 import { EnrollmentOffer, SINGLE_PRICES_CENTS, includedSentence, singlePriceText } from '../../../../core/rules/plan-quotas';
 import { formatMoney } from '../../../../core/format/format';
-import { KIND_LABELS as TEAM_KIND_LABELS, THEME_LABELS } from '../../../groups/state/groups-labels';
+import { KIND_LABELS as TEAM_KIND_LABELS } from '../../../groups/state/groups-labels';
 
-export { THEME_LABELS };
 export { leadersShort } from '../../state/people-format';
 
 /** O tipo do encontro, o mesmo nome para a equipe e para o cuidador (docs/20: "Terapia em grupo" é o nome oficial). */
@@ -54,8 +54,14 @@ export function placeOf(kind: ActivityKind): { enter: string; leave: string; ins
   }
 }
 
-/** "4 vagas", "1 vaga" ou "Lista de espera" (lotado: a pessoa entra na fila, docs/20). */
-export function seatsText(free: number): string {
+/**
+ * "4 vagas", "1 vaga" ou "Lista de espera" (turma de terapia lotada: a pessoa entra na fila, docs/20). Texto vazio quando
+ * não há limite de vagas (`free` nulo): a capacitação não tem vagas, lotação nem lista de espera, e a tela não mostra a linha.
+ */
+export function seatsText(free: number | null): string {
+  if (free === null) {
+    return '';
+  }
   return free <= 0 ? 'Lista de espera' : `${free} ${free === 1 ? 'vaga' : 'vagas'}`;
 }
 

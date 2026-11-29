@@ -5,6 +5,7 @@ import { Clock, compareDateTimes } from '@core/clock';
 import { Database } from '@core/data';
 import { formatDate, formatPercent, formatTime } from '@core/format';
 import { ActivityEnrollment } from '@core/models';
+import { activityFullLabel } from '@core/rules/activity-labels';
 import {
   BadgeComponent,
   EmptyStateComponent,
@@ -29,7 +30,7 @@ import { GroupsService } from '../state/groups.service';
   template: `
     <div class="page stack stack--6">
       @if (activity(); as a) {
-        <app-page-header title="Presença" [description]="a.title">
+        <app-page-header title="Presença" [description]="name()">
           <a class="btn" [routerLink]="['/app/grupos', a.id]">Voltar à atividade</a>
         </app-page-header>
 
@@ -50,7 +51,7 @@ import { GroupsService } from '../state/groups.service';
         } @else {
           <div class="table-wrap">
             <table class="table" data-role="attendance-table">
-              <caption class="sr-only">Presença por encontro em {{ a.title }}</caption>
+              <caption class="sr-only">Presença por encontro em {{ name() }}</caption>
               <thead>
                 <tr>
                   <th scope="col">Participante</th>
@@ -106,6 +107,11 @@ import { GroupsService } from '../state/groups.service';
 export class AttendancePageComponent {
   private readonly db = inject(Database);
   private readonly clock = inject(Clock);
+  /** O nome que a tela mostra: a terapia em grupo não tem tema, vale "Terapia em grupo com {quem conduz}" e o dia e a hora. */
+  protected readonly name = computed(() => {
+    const a = this.activity();
+    return a ? activityFullLabel(a, this.clock.now()) : 'Atividade';
+  });
   private readonly svc = inject(GroupsService);
   private readonly toasts = inject(ToastService);
   private readonly page = inject(PageContextService);
@@ -119,7 +125,7 @@ export class AttendancePageComponent {
     const a = this.activity();
     return a
       ? this.svc.statsOf(a)
-      : { holders: 0, waitlisted: 0, capacity: 0, fillPercent: null, doneMeetings: 0, presences: 0, presencePercent: null };
+      : { holders: 0, waitlisted: 0, capacity: null, fillPercent: null, doneMeetings: 0, presences: 0, presencePercent: null };
   });
   protected readonly canSeeNames = computed(() => {
     const a = this.activity();
@@ -152,7 +158,7 @@ export class AttendancePageComponent {
       const a = this.activity();
       this.page.setCrumbs([
         { label: 'Grupos', link: '/app/grupos' },
-        { label: a?.title ?? 'Atividade', link: a ? `/app/grupos/${a.id}` : '/app/grupos' },
+        { label: a ? this.name() : 'Atividade', link: a ? `/app/grupos/${a.id}` : '/app/grupos' },
         { label: 'Presença' },
       ]);
     });

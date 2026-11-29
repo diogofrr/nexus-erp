@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { toDayNumber } from '../../../core/clock/date-utils';
+import { activityName } from '../../../core/rules/activity-labels';
 import { ToastService } from '../../../shared/ui/overlay/toast.service';
 import { ContactDialogService } from '../state/contact-dialog.service';
 import { BootedCaregiverApp, bootCaregiverApp, settleCaregiver } from '../testing';
@@ -419,6 +420,20 @@ describe('Hoje (UX C4)', () => {
       expect(avaliar?.getAttribute('href')).toBe(`/cuidador/rede/pedidos?avaliar=${request?.id}`);
     });
 
+    it('AC-R27-125: no plano Livre o cartão de avaliação não existe, mesmo com serviço concluído guardado de antes', async () => {
+      await open('cg_0004');
+      app.db.serviceRequests.create({ caregiverId: 'cg_0004', providerId: 'prv_01', specialty: 'physiotherapy', need: 'Fisioterapia', modality: 'home', status: 'completed', requestedAt: '2026-11-01T10:00:00-03:00', completedAt: '2026-11-03T16:00:00-03:00' });
+      await flush();
+      expect(text(q('main'))).not.toContain('Como foi o atendimento de');
+      expect(buttonByText('Avaliar') ?? null).toBeNull();
+      // O mesmo dado, para quem tem a Rede (Maria, Essencial), vira o cartão.
+      TestBed.resetTestingModule();
+      await open('cg_0002');
+      app.db.serviceRequests.create({ caregiverId: 'cg_0002', providerId: 'prv_01', specialty: 'physiotherapy', need: 'Fisioterapia', modality: 'home', status: 'completed', requestedAt: '2026-11-01T10:00:00-03:00', completedAt: '2026-11-03T16:00:00-03:00' });
+      await flush();
+      expect(text(q('main'))).toContain('Como foi o atendimento de Dra. Renata Sampaio?');
+    });
+
     it('depois de avaliado, o cartão some', async () => {
       await open('cg_0008');
       const request = app.db.serviceRequests.find((r) => r.caregiverId === 'cg_0008' && r.status === 'completed' && !r.evaluationId);
@@ -544,7 +559,8 @@ describe('Hoje (UX C4)', () => {
       return seen;
     };
     const titlesOf = (kind: string): string[] =>
-      app.db.activities.query((a) => a.kind === kind).map((a) => a.title);
+      // O nome que a tela mostra vem do núcleo: a terapia em grupo não tem tema, vale "Terapia em grupo com {quem conduz}".
+      app.db.activities.query((a) => a.kind === kind).map((a) => activityName(a));
 
     it('a capacitação de Hoje cabe na cota: com 2 encontros e 1 de cota (Essencial) ela não vira convite "Sem custo"', async () => {
       // Sônia (Essencial, 2 encontros de capacitação por mês) entra na G9 (1 encontro, incluída): sobra 1 de cota, e a

@@ -422,6 +422,24 @@ describe('M03 Cuidadores', () => {
       expect(app.db.accessLog.list().some((l) => l.action === 'view' && l.entity === 'elder_conditions' && l.subjectCaregiverId === 'cg_0005')).toBe(true);
     });
 
+    it('AC-R27-154: os compromissos aparecem com o nome dos tipos novos (o mesmo que o cuidador vê)', async () => {
+      await open('u7', '/app/cuidadores/cg_0005/idoso');
+      const elder = app.db.elders.find((e) => e.caregiverId === 'cg_0005');
+      const at = '2026-12-01T10:00:00-03:00';
+      app.db.careAppointments.create({ elderId: elder?.id ?? '', title: 'Retorno de teste', at, kind: 'appointment', reminder: true });
+      app.db.careAppointments.create({ elderId: elder?.id ?? '', title: 'Terapia de teste', at, kind: 'therapy', reminder: false });
+      app.db.careAppointments.create({ elderId: elder?.id ?? '', title: 'Fisio de teste', at, kind: 'physiotherapy', reminder: false });
+      app.db.careAppointments.create({ elderId: elder?.id ?? '', title: 'Remédio de teste', at, kind: 'pharmacy', reminder: false });
+      await go('/app/cuidadores/cg_0005');
+      await go('/app/cuidadores/cg_0005/idoso');
+      const page = text(q('.page'));
+      expect(page).toContain('Retorno de teste · Consulta ou compromisso ·');
+      expect(page).toContain('Terapia de teste · Terapia ·');
+      expect(page).toContain('Fisio de teste · Fisioterapia ·');
+      expect(page).toContain('Remédio de teste · Farmácia ·');
+      ['Consulta médica', 'Atendimento psicológico', 'Outro compromisso'].forEach((old) => expect(page).not.toContain(old));
+    });
+
     it('o atendimento não vê condições de saúde nem medicamentos, só o que o cadastro precisa, e nada é gravado como leitura clínica (CX-034)', async () => {
       await open('u7', '/app/cuidadores/cg_0005/idoso');
       const page = text(q('.page'));

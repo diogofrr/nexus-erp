@@ -6,6 +6,7 @@ import { Database } from '@core/data';
 import { formatDateTime } from '@core/format';
 import { GroupMembershipService } from '@core/groups';
 import { ActivityEnrollment } from '@core/models';
+import { activityFullLabel } from '@core/rules/activity-labels';
 import {
   CheckboxComponent,
   ChecklistComponent,
@@ -32,7 +33,7 @@ const MAX_OPTIONS = 30;
   imports: [CheckboxComponent, ChecklistComponent, DrawerComponent, FormFieldComponent, IconComponent, NxInputDirective, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-drawer [(open)]="open" [heading]="full() ? 'Entrar na lista de espera' : 'Inscrever participante'" [subtitle]="activity()?.title ?? ''">
+    <app-drawer [(open)]="open" [heading]="full() ? 'Entrar na lista de espera' : 'Inscrever participante'" [subtitle]="activityLabel()">
       <div class="stack stack--6" data-role="enroll-form">
         @if (type() === 'caregiver') {
           <app-form-field label="Cuidador" controlId="enroll-caregiver" [error]="err('caregiver')" [hint]="isPartner() ? 'Busque pelo código, por exemplo CUI-0001, e escolha na lista.' : 'Busque pelo nome ou pelo código e escolha na lista.'">
@@ -128,9 +129,14 @@ export class EnrollDrawerComponent {
 
   protected readonly activity = computed(() => this.db.activities.get(this.activityId()));
   protected readonly isPartner = computed(() => this.auth.role() === 'partner');
+  /** Lotada: só a turma de terapia em grupo. Capacitação não tem vagas, então nunca oferece a lista de espera. */
   protected readonly full = computed(() => {
     const a = this.activity();
-    return !!a && this.membership.seatsFree(a) === 0;
+    return !!a && this.membership.isFull(a);
+  });
+  protected readonly activityLabel = computed(() => {
+    const a = this.activity();
+    return a ? activityFullLabel(a, this.clock.now()) : '';
   });
   protected readonly showEligibility = computed(
     () => this.activity()?.kind === 'group_therapy' && this.type() === 'caregiver' && this.svc.canMarkEligible(this.caregiverId() || undefined),

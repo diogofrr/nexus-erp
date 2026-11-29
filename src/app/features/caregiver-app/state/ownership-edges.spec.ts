@@ -116,7 +116,7 @@ describe('Posse na borda dos serviços do cuidador (QAC-001)', () => {
     expect(medications.medicationsOf(maria.id)).toEqual([]);
     expect(agenda.appointmentsOf(maria.id)).toEqual([]);
     expect(() => medications.add(maria.id, { name: 'Remédio novo', dosage: '', times: ['08:00'], active: true })).toThrow(CaregiverOwnershipError);
-    expect(() => agenda.add(maria.id, { title: 'Consulta', kind: 'medical', date: '2026-11-10', time: '10:00', place: '', reminder: true })).toThrow(CaregiverOwnershipError);
+    expect(() => agenda.add(maria.id, { title: 'Consulta', kind: 'appointment', date: '2026-11-10', time: '10:00', place: '', reminder: true })).toThrow(CaregiverOwnershipError);
     expect(() => agenda.setReminder(appointment.id, false)).toThrow(CaregiverOwnershipError);
     expect(() => agenda.restore(appointment)).toThrow(CaregiverOwnershipError);
     expect(() => medications.changeGivenTime('dose_9999', '08:00')).toThrow(CaregiverOwnershipError);

@@ -6,6 +6,7 @@ import { compareDateTimes } from '../clock/date-utils';
 import { Database } from '../data/database';
 import { planIdOfCaregiver } from '../data/plan-lookup';
 import { Activity, ActivityEnrollment, ActivityKind, ActivityMeeting, ID, ISODateTime } from '../models';
+import { hasSeatLimit } from '../rules/activity-labels';
 import { EnrollmentOffer } from '../rules/plan-quotas';
 import { canAccessActivity } from '../rules/plans';
 import { GroupMembershipService } from './group-membership.service';
@@ -16,11 +17,14 @@ export type ActivityStanding =
   | { kind: 'plan_locked' }
   /** Já está inscrita. */
   | { kind: 'enrolled'; enrollment: ActivityEnrollment }
-  /** Está na lista de espera, com a posição (S-20). */
+  /** Está na lista de espera, com a posição (S-20). Só em terapia em grupo: a capacitação não tem fila. */
   | { kind: 'waitlist'; enrollment: ActivityEnrollment; position: number }
   /** O encontro começou: as inscrições estão encerradas. */
   | { kind: 'in_progress' }
-  /** Pode entrar; `full` diz se o botão é "Entrar na lista de espera", com a posição que a pessoa teria; `offer` diz se é incluída, avulsa ou grátis. */
+  /**
+   * Pode entrar; `full` diz se o botão é "Entrar na lista de espera", com a posição que a pessoa teria; `offer` diz se é
+   * incluída, avulsa ou grátis. Em capacitação `full` é sempre falso e `position` é sempre `null` (não há vagas).
+   */
   | { kind: 'can_join'; full: boolean; position: number | null; offer: EnrollmentOffer };
 
 export type EnrollOutcome =
@@ -36,6 +40,8 @@ export const GROUP_THERAPY_PLAN_BLOCKED = 'A terapia em grupo faz parte dos plan
  * cuidador vê" e a inscrição feita por ele mesmo, sem a checagem de perfil da equipe.
  *
  * - Só aparecem encontros abertos, lotados ou em andamento (rascunho, cancelado e encerrado não).
+ * - Só a terapia em grupo tem vagas e lista de espera; a capacitação não tem limite (rodada de 27/11/2026, ponto 9).
+ * - O nome de cada encontro vem de `activityName` (`core/rules/activity-labels.ts`): a terapia em grupo não tem tema.
  * - **Regra de exibição 2 do docs/20**: o que o plano não dá acesso NÃO é listado (nem como vitrine). Livre e Essencial
  *   veem capacitações; Cuida e Sustenta veem tudo. Quem já está inscrita vê o que é dela (RN-GRP-17).
  * - Capacitação: todos os cadastrados, incluída quando cabe na cota, senão avulsa pelo valor dela
@@ -99,8 +105,14 @@ export class CaregiverActivitiesService {
       .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
   }
 
-  seatsFree(activity: Pick<Activity, 'id' | 'capacity'>): number {
+  /** Vagas livres da turma de terapia; `null` quando não há limite de vagas (capacitação). */
+  seatsFree(activity: Pick<Activity, 'id' | 'kind' | 'capacity'>): number | null {
     return this.membership.seatsFree(activity);
+  }
+
+  /** A atividade tem vagas e lista de espera? (só a terapia em grupo). */
+  hasSeatLimit(activity: Pick<Activity, 'kind'>): boolean {
+    return hasSeatLimit(activity);
   }
 
   /** O que a inscrição custa para esta pessoa (incluída, avulsa, grátis ou bloqueada). */
@@ -127,7 +139,8 @@ export class CaregiverActivitiesService {
     const mine = this.db.activityEnrollments.find(
       (e) => e.activityId === activity.id && e.caregiverId === caregiverId && (e.status === 'enrolled' || e.status === 'waitlist'),
     );
-    if (mine?.status === 'enrolled') {
+    // Capacitação não tem fila: uma inscrição antiga em espera (dado de antes da migração v5) vale como inscrita.
+    if (mine?.status === 'enrolled' || (mine && !hasSeatLimit(activity))) {
       return { kind: 'enrolled', enrollment: mine };
     }
     if (mine?.status === 'waitlist') {
@@ -139,7 +152,7 @@ export class CaregiverActivitiesService {
     if (!this.membership.acceptsEnrollment(activity)) {
       return { kind: 'in_progress' };
     }
-    const full = this.membership.seatsFree(activity) === 0;
+    const full = this.membership.isFull(activity);
     return {
       kind: 'can_join',
       full,
@@ -151,8 +164,9 @@ export class CaregiverActivitiesService {
   // ===== Ações =====
 
   /**
-   * O cuidador entra no encontro (ou na lista de espera, se estiver lotado). `acceptedAt` é o instante em que a caixa do
-   * contrato de sigilo foi marcada; sem ele vale agora. Lotado, entra na fila sem tirar ninguém (RN-GRP-13). A inscrição
+   * O cuidador entra no encontro (ou na lista de espera, se a turma de terapia estiver lotada). `acceptedAt` é o instante
+   * em que a caixa do contrato de sigilo foi marcada; sem ele vale agora. Lotado, entra na fila sem tirar ninguém
+   * (RN-GRP-13). Capacitação não tem vagas: a inscrição sempre resulta em inscrita. A inscrição
    * grava se consome a cota (`includedInPlan`) ou se é avulsa (`paid`, com o valor; pagamento simulado).
    */
   enroll(caregiverId: ID, activityId: ID, options: { contractAccepted: boolean; acceptedAt?: ISODateTime }): EnrollOutcome {
@@ -205,7 +219,10 @@ export class CaregiverActivitiesService {
     return { ok: true, waitlisted: full, enrollment, position: full ? (enrollment.waitlistPosition ?? null) : null, offer };
   }
 
-  /** O cuidador sai do encontro ou da lista de espera; a vaga volta e o primeiro da fila é promovido (RN-GRP-13). */
+  /**
+   * O cuidador sai do encontro ou da lista de espera. Na terapia em grupo a vaga volta e o primeiro da fila é promovido
+   * (RN-GRP-13); na capacitação ninguém é promovido (`promoted` vem vazio).
+   */
   leave(caregiverId: ID, enrollmentId: ID): { ok: true; promoted: ActivityEnrollment[] } | { ok: false; error: string } {
     const enrollment = this.db.activityEnrollments.get(enrollmentId);
     if (!enrollment || enrollment.caregiverId !== caregiverId || !this.ownership.ownsCaregiver(caregiverId)) {

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { AuditLogService } from '../audit/audit-log.service';
 import { CaregiverOwnership, NOT_OWNER_TEXT } from '../auth/caregiver-ownership';
 import { Clock } from '../clock/clock.service';
-import { addDays, addMinutes, compareDateTimes, isWeekend, minutesBetween, toIsoDateTime } from '../clock/date-utils';
+import { addDays, addMinutes, compareDateTimes, minutesBetween, toIsoDateTime } from '../clock/date-utils';
 import { Database, NewEntity } from '../data';
 import { planIdOfCaregiver } from '../data/plan-lookup';
 import {
@@ -15,6 +15,7 @@ import {
   SessionModality,
 } from '../models';
 import { canSeePrioritySlots } from '../rules/plans';
+import { recurringSlotsPerDay, recurringStartTimes } from '../rules/recurring-availability';
 import {
   QuotaUsage,
   SINGLE_PRICES_CENTS,
@@ -90,8 +91,6 @@ export const SESSION_PLAN_BLOCKED = 'O atendimento psicológico individual faz p
 /** Duração da sessão (hoje sempre 1 hora). */
 const SESSION_MINUTES = 60;
 /** Horas de início da agenda recorrente do protótipo (`ensureOpenAvailability`). */
-const RECURRING_HOURS = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00'];
-
 /** Sessões que ocupam a vaga (a cancelada libera). */
 const ACTIVE_STATUSES: readonly CareSession['status'][] = ['scheduled', 'confirmed', 'done', 'no_show'];
 
@@ -119,6 +118,15 @@ export class SessionBookingService {
   /** Psicólogos com CRP ativo: só eles aparecem na agenda (RN-ATD-06). */
   activePsychologists(): PsychologistProfile[] {
     return this.db.psychologists.query((p) => p.crpStatus === 'active');
+  }
+
+  /**
+   * O nome completo de quem atende ("João Eduardo", "Maria José"), para o rótulo do horário, o resumo e o detalhe da
+   * conversa (rodada de 27/11/2026, AC-R27-03): nunca só o primeiro nome, porque há cuidadores chamados João e Maria.
+   * Texto vazio quando o cadastro não existe.
+   */
+  psychologistFullName(psychologistId: ID): string {
+    return this.db.psychologists.get(psychologistId)?.displayName ?? '';
   }
 
   startOf(slot: Pick<AvailabilitySlot, 'date' | 'start'>): string {
@@ -193,14 +201,11 @@ export class SessionBookingService {
     this.activePsychologists()
       .sort((a, b) => a.id.localeCompare(b.id))
       .forEach((psy, k) => {
-        const perDay = psy.weeklyAvailableHours >= 40 ? 4 : psy.weeklyAvailableHours > 0 ? 2 : 0;
+        const perDay = recurringSlotsPerDay(psy.weeklyAvailableHours);
         for (let d = 1; d <= days; d += 1) {
           const date = addDays(today, d);
-          if (isWeekend(date)) {
-            continue;
-          }
-          for (let j = 0; j < perDay; j += 1) {
-            const start = RECURRING_HOURS[(k + d + j * 2) % RECURRING_HOURS.length] as string;
+          // A conta dos horários é pura e é a mesma da semente (`core/rules/recurring-availability.ts`).
+          for (const start of recurringStartTimes(k, d, date, perDay)) {
             const key = `${psy.id} ${date} ${start}`;
             if (taken.has(key)) {
               continue;

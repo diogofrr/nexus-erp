@@ -9,10 +9,11 @@ import { Database } from '../../../../core/data/database';
 import { NAME_MAX_CHARS, tooLongText } from '../../../../core/rules/text-limits';
 import { ID, ISODate, ISODateTime } from '../../../../core/models';
 import {
-  APPOINTMENT_KINDS,
   APPOINTMENT_KIND_LABELS,
   AppointmentKind,
   AppointmentProblem,
+  appointmentKindsFor,
+  displayAppointmentKind,
   betweenDates,
   groupByDay,
   isPastTime,
@@ -42,11 +43,23 @@ import { dayCardHeading, dayHeading, whenText } from '../state/agenda-format';
 import { AgendaError, AgendaService, AppointmentInput } from '../state/agenda.service';
 import { AgendaView, AgendaViewService } from '../state/agenda-view.service';
 
+/**
+ * O ícone de cada tipo de compromisso (rodada de 27/11/2026, ponto 12). Provisório aqui: o lote B leva o mapa para um
+ * arquivo de `state/` (`state/service-kind.ts`, docs/22-rodada-ux.md, G.2: o mesmo ícone da busca da Rede para os tipos de
+ * serviço, com `pill-bottle` na Farmácia) e troca o seletor de texto por ícones.
+ */
 const KIND_ICON: Readonly<Record<AppointmentKind, IconName>> = {
-  medical: 'stethoscope',
-  physio: 'heart-pulse',
-  psychological: 'hand-heart',
-  other: 'calendar',
+  appointment: 'calendar-check',
+  therapy: 'heart-handshake',
+  physiotherapy: 'accessibility',
+  professional_caregiver: 'hand-heart',
+  home_care: 'house-heart',
+  nursing: 'syringe',
+  pharmacy: 'pill',
+  clinic: 'stethoscope',
+  nutrition: 'apple',
+  legal: 'scale',
+  specialized_service: 'sparkles',
 };
 
 const UPCOMING_DAYS = 14;
@@ -378,7 +391,7 @@ const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fal
         <fieldset class="routine-kind" id="apt-kind">
           <legend>Tipo</legend>
           <div class="routine-chips">
-            @for (kind of kinds; track kind) {
+            @for (kind of kinds(); track kind) {
               <label class="routine-chip" [class.is-selected]="form.controls.kind.value === kind">
                 <input class="routine-chip__input" type="radio" name="kind" formControlName="kind" [value]="kind" />
                 @if (form.controls.kind.value === kind) {
@@ -446,7 +459,8 @@ export class AgendaPage {
   private readonly injector = inject(Injector);
   protected readonly online = inject(OnlineStatusService);
 
-  protected readonly kinds = APPOINTMENT_KINDS;
+  /** Os tipos que o plano pode escolher (núcleo): quem não tem a Rede (o Livre) só vê "Consulta ou compromisso" e "Terapia". */
+  protected readonly kinds = computed(() => appointmentKindsFor(this.ctx.planId()));
   protected readonly kindLabels = APPOINTMENT_KIND_LABELS;
   protected readonly today = this.ctx.today;
   protected readonly baseWindow = UPCOMING_DAYS;
@@ -511,6 +525,8 @@ export class AgendaPage {
       this.agenda.appointmentsOf(elderId).forEach((a) => {
         const place = a.place?.trim();
         const date = dateOf(a.at);
+        // O tipo que a tela mostra: para o Livre, um tipo da Rede aparece como "Consulta ou compromisso" (o dado não muda).
+        const kind = displayAppointmentKind(a.kind, this.ctx.planId());
         list.push({
           key: a.id,
           at: a.at,
@@ -518,8 +534,8 @@ export class AgendaPage {
           time: timeOf(a.at),
           title: a.title,
           support: place ? place : null,
-          icon: KIND_ICON[a.kind],
-          kind: a.kind,
+          icon: KIND_ICON[kind],
+          kind,
           forYou: false,
           eventType: null,
           link: null,

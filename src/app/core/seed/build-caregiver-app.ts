@@ -9,7 +9,12 @@
  * - Ana (C01) tem 3 remédios (4 doses por dia) e remédios marcados como dados nos últimos dias e os da manhã de hoje,
  *   para a tela mostrar o que já foi dado e o que falta.
  * - Rita (C08) tem um serviço da rede CONCLUÍDO e ainda sem avaliação (o cartão "Avaliar" de Hoje): é um pedido que já
- *   existia, de um cuidador de volume, reatribuído a ela, então as contagens de pedidos e as métricas da rede não mudam.
+ *   existia, de um assinante que não é pessoa de demonstração, reatribuído a ela, então as contagens de pedidos e as
+ *   métricas da rede não mudam.
+ * - Ana (C01) tem um histórico curto na Rede: dois serviços já avaliados (reatribuídos do mesmo jeito, com a avaliação
+ *   junto) e o pedido enviado ao P11 (fixado em `build-network`). Ninguém do plano Livre tem pedido (rodada de 27/11/2026).
+ * - Os compromissos de quem está no Livre usam só "Consulta ou compromisso" e "Terapia" (o Livre não tem Rede).
+ * - João Eduardo, Maria José e Luzia Luzdalma ganham horários abertos nos próximos 14 dias, iguais aos da agenda recorrente.
  * - Ana (C01), Lourdes (C24) e Elza (C27) têm uma conversa FUTURA com o psicólogo (uma a mais em `careSessions` e uma vaga a mais em
  *   `availabilitySlots`, `booked`), para o "Para você" de Hoje e a Agenda aparecerem na demonstração. Os meses fechados
  *   (`monthSummaries`, de onde vem a ocupação de Rafael, 86,3% e 91,3%) não são tocados.
@@ -18,7 +23,10 @@
  */
 import { addDays, addMinutes } from '../clock/date-utils';
 import { AvailabilitySlot, CareAppointment, CareSession, DoseCheck, ISODate, Medication } from '../models';
+import { canUseAppointmentKind, DEFAULT_APPOINTMENT_KIND } from '../rules/care-agenda';
 import { canBookIndividualSession } from '../rules/plan-quotas';
+import { recurringSlotsPerDay, recurringStartTimes } from '../rules/recurring-availability';
+import { paidPlanOfCaregivers } from './plan-of';
 import { applySessionQuotas } from './build-sessions';
 import { isBusinessDay } from '../rules/sla';
 import { PSYCHOLOGIST, PsychologistKey, ROOM, caregiverId, elderId } from './refs';
@@ -28,12 +36,12 @@ import { SeedState } from './state';
 export const DEMO_CAREGIVER_NUMBERS: readonly number[] = [1, 2, 3, 8, 27, 24, 12, 26, 16, 4, 18];
 
 const APPOINTMENT_KINDS: readonly { title: string; kind: CareAppointment['kind'] }[] = [
-  { title: 'Sessão de fisioterapia', kind: 'physio' },
-  { title: 'Retorno com geriatra', kind: 'medical' },
-  { title: 'Consulta com clínico geral', kind: 'medical' },
-  { title: 'Exames de sangue', kind: 'other' },
-  { title: 'Consulta com cardiologista', kind: 'medical' },
-  { title: 'Aplicação de vacina', kind: 'other' },
+  { title: 'Sessão de fisioterapia', kind: 'physiotherapy' },
+  { title: 'Retorno com geriatra', kind: 'appointment' },
+  { title: 'Consulta com clínico geral', kind: 'appointment' },
+  { title: 'Exames de sangue', kind: 'appointment' },
+  { title: 'Consulta com cardiologista', kind: 'appointment' },
+  { title: 'Aplicação de vacina', kind: 'appointment' },
 ];
 
 const TODAY_TIMES: readonly string[] = ['16:00', '17:30', '18:30'];
@@ -120,17 +128,28 @@ export function buildCaregiverApp(s: SeedState): void {
     c.providers.filter((p) => p.status === 'active' || p.status === 'monitoring').map((p) => p.id),
   );
   const index = c.serviceRequests.findIndex(
-    (r) =>
-      r.status === 'completed' &&
-      !r.evaluationId &&
-      visibleProviders.has(r.providerId) &&
-      !demoIds.has(r.caregiverId) &&
-      Number(r.caregiverId.slice(3)) > 29,
+    (r) => r.status === 'completed' && !r.evaluationId && visibleProviders.has(r.providerId) && !demoIds.has(r.caregiverId),
   );
   const request = c.serviceRequests[index];
   if (request) {
     c.serviceRequests[index] = { ...request, caregiverId: caregiverId(8) };
   }
+
+  // Ana: histórico curto na Rede. Os dois serviços avaliados mais recentes de assinantes que não são pessoas de
+  // demonstração passam a ela, com a avaliação junto (o prestador, as notas e as somas não mudam).
+  c.serviceRequests
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => r.status === 'evaluated' && !!r.evaluationId && visibleProviders.has(r.providerId) && !demoIds.has(r.caregiverId))
+    .sort((a, b) => b.r.requestedAt.localeCompare(a.r.requestedAt) || a.r.id.localeCompare(b.r.id))
+    .slice(0, 2)
+    .forEach(({ r, i }) => {
+      c.serviceRequests[i] = { ...r, caregiverId: caregiverId(1) };
+      const evaluationIndex = c.providerEvaluations.findIndex((e) => e.id === r.evaluationId);
+      const evaluation = c.providerEvaluations[evaluationIndex];
+      if (evaluation) {
+        c.providerEvaluations[evaluationIndex] = { ...evaluation, caregiverId: caregiverId(1) };
+      }
+    });
 
   // Ana e Lourdes: uma conversa futura com o psicólogo, cada uma com a vaga correspondente já ocupada.
   addDemoSession(s, {
@@ -164,6 +183,70 @@ export function buildCaregiverApp(s: SeedState): void {
 
   // O preço de todas as sessões (as do seed e as de demonstração) segue a cota do plano no mês (docs/20).
   applySessionQuotas(s);
+
+  // Ponto 1: os 3 psicólogos que entraram agora também têm horários abertos na semente.
+  addNewcomerAvailability(s);
+
+  // Pontos 11 e 12: quem está no Livre não usa tipo de compromisso da Rede.
+  alignAppointmentKindsWithPlan(s);
+}
+
+/** Os psicólogos que entraram nesta semana: a semente antiga só criava horários para os outros 4. */
+const NEWCOMERS: readonly PsychologistKey[] = ['joao', 'mariaJose', 'luzia'];
+const NEWCOMER_DAYS = 14;
+
+/**
+ * Horários abertos de João Eduardo, Maria José e Luzia Luzdalma nos próximos 14 dias (dias úteis), sem sortear e com a
+ * MESMA conta da agenda recorrente (`SessionBookingService.ensureOpenAvailability`): quando o aplicativo completa a
+ * agenda, encontra estes horários e não duplica nada.
+ */
+function addNewcomerAvailability(s: SeedState): void {
+  const { ctx, c } = s;
+  const order = [...c.psychologists].filter((p) => p.crpStatus === 'active').sort((a, b) => a.id.localeCompare(b.id));
+  NEWCOMERS.forEach((key) => {
+    const psy = PSYCHOLOGIST[key];
+    const k = order.findIndex((p) => p.id === psy.id);
+    const profile = order[k];
+    if (!profile) {
+      return;
+    }
+    const taken = new Set(c.availabilitySlots.filter((x) => x.psychologistId === psy.id).map((x) => `${x.date} ${x.start}`));
+    for (let d = 1; d <= NEWCOMER_DAYS; d += 1) {
+      const date = addDays(ctx.today, d);
+      recurringStartTimes(k, d, date, recurringSlotsPerDay(profile.weeklyAvailableHours)).forEach((start) => {
+        if (taken.has(`${date} ${start}`)) {
+          return;
+        }
+        taken.add(`${date} ${start}`);
+        c.availabilitySlots.push(
+          ctx.entity<AvailabilitySlot>(ctx.nextId('slot'), ctx.dt(-5, '08:00'), {
+            psychologistId: psy.id,
+            date,
+            start,
+            end: `${String(Number(start.slice(0, 2)) + 1).padStart(2, '0')}:00`,
+            status: 'open',
+            priorityOnly: false,
+          }),
+        );
+      });
+    }
+  });
+}
+
+/**
+ * O plano Livre não tem Rede (ponto 11), então os compromissos de quem está no Livre usam só "Consulta ou compromisso" e
+ * "Terapia" (AC-R27-153). Roda no fim e sem sortear: o tipo foi escolhido antes de a assinatura existir.
+ */
+function alignAppointmentKindsWithPlan(s: SeedState): void {
+  const { c } = s;
+  const planOf = paidPlanOfCaregivers(c.subscriptions);
+  const caregiverOfElder = new Map(c.elders.map((e) => [e.id, e.caregiverId] as const));
+  c.careAppointments.forEach((appointment) => {
+    const plan = planOf.get(caregiverOfElder.get(appointment.elderId) ?? '') ?? 'livre';
+    if (!canUseAppointmentKind(plan, appointment.kind)) {
+      appointment.kind = DEFAULT_APPOINTMENT_KIND;
+    }
+  });
 }
 
 /** Reatribui as conversas futuras (agendada ou confirmada) de Livre e Essencial a pessoas do Cuida e do Sustenta. */

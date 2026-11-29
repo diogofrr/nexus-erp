@@ -101,10 +101,15 @@ describe('Área network (Rede)', () => {
         return text;
       };
       expect(await line('cg_0002')).toBe('Você ainda não fez pedidos.');
-      expect(await line('cg_0003')).toBe('1 pedido aguardando resposta.');
+      // Ana (Cuida) e Elza (Sustenta) têm um pedido enviado; ninguém do plano Livre tem pedido (rodada de 27/11/2026).
+      expect(await line('cg_0001')).toBe('1 pedido aguardando resposta.');
       expect(await line('cg_0027')).toBe('1 pedido aguardando resposta.');
       expect(await line('cg_0008')).toBe('1 serviço para avaliar.');
-      expect(await line('cg_0001')).toBe('Acompanhe os seus pedidos.');
+      // Só com histórico (os pedidos enviados já respondidos), a frase convida a acompanhar.
+      const ana = await bootCaregiverApp('cg_0001', { url: '/cuidador/rede' });
+      ana.db.serviceRequests.updateWhere((r) => r.caregiverId === 'cg_0001' && r.status === 'requested', { status: 'cancelled_by_user' });
+      await settleCaregiver(ana.fixture);
+      expect(norm(ana.root.querySelector('[data-role="orders-line"]')?.textContent)).toBe('Acompanhe os seus pedidos.');
     });
 
     it('vários pedidos aguardando resposta ficam no plural', async () => {

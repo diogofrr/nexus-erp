@@ -1,3 +1,4 @@
+import { activityName } from '../../../../core/rules/activity-labels';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -29,7 +30,6 @@ import {
   KIND_ORDER,
   KIND_SECTION_TITLES,
   KIND_TEXT,
-  THEME_LABELS,
   leaderLine,
   leadersShort,
   offerLine,
@@ -76,12 +76,13 @@ interface MineRow {
 
 interface ActivityDetail {
   activity: Activity;
+  /** O nome que a tela mostra (`activityName`): a terapia em grupo não tem tema, vale "Terapia em grupo com {quem conduz}". */
+  name: string;
   kind: string;
   look: (typeof KIND_LOOK)[ActivityKind];
   character: string;
   characterText: string;
   about: string;
-  theme: string;
   meetings: string[];
   format: string;
   room: { name: string; address: string; access: string } | null;
@@ -149,7 +150,7 @@ interface Banner {
   ],
   template: `
     @if (detail(); as d) {
-      <app-cg-hero [title]="d.activity.title" [illustration]="d.look.art" backLink="/cuidador/cuidar-de-mim/grupos" backLabel="Encontros" />
+      <app-cg-hero [title]="d.name" [illustration]="d.look.art" backLink="/cuidador/cuidar-de-mim/grupos" backLabel="Encontros" />
       <div class="cg-stack">
         @if (banner(); as b) {
           <app-cg-note [variant]="b.variant" data-role="result">{{ b.text }}</app-cg-note>
@@ -201,10 +202,12 @@ interface Banner {
               }
             </dd>
           </div>
-          <div class="nx-fact">
-            <dt><span class="nx-fact__icon" aria-hidden="true"><svg appIcon="users" size="sm"></svg></span>Vagas</dt>
-            <dd data-role="seats">{{ d.seats }}</dd>
-          </div>
+          @if (d.seats) {
+            <div class="nx-fact">
+              <dt><span class="nx-fact__icon" aria-hidden="true"><svg appIcon="users" size="sm"></svg></span>Vagas</dt>
+              <dd data-role="seats">{{ d.seats }}</dd>
+            </div>
+          }
         </dl>
 
         @switch (d.standing.kind) {
@@ -328,7 +331,7 @@ interface Banner {
                           <p class="nx-meta nx-leader" data-role="card-leader"><svg appIcon="user-round" size="sm"></svg>{{ leader }}</p>
                         }
                         <p class="nx-meta"><svg appIcon="calendar-days" size="sm"></svg>{{ card.next }}</p>
-                        <p class="nx-meta"><svg [appIcon]="card.formatIcon" size="sm"></svg>{{ card.format }} · {{ card.seats }}</p>
+                        <p class="nx-meta"><svg [appIcon]="card.formatIcon" size="sm"></svg>{{ card.format }}@if (card.seats) { · {{ card.seats }} }</p>
                         @if (card.offer; as offer) {
                           <p class="nx-offer" data-role="card-offer">{{ offer }}</p>
                         }
@@ -398,13 +401,13 @@ export class GroupsPage {
         return {
           id: a.id,
           kind: a.kind,
-          title: a.title,
+          title: activityName(a),
           look: KIND_LOOK[a.kind],
           formatIcon: a.mode === 'in_person' ? 'map-pin' : 'video',
           character: CHARACTER_LABELS[a.character],
           next: next ? `Próximo encontro: ${relativeDateTime(next.startAt, today)}` : 'Sem encontros marcados',
           format: activityFormatLabel(a.mode),
-          seats: a.status === 'in_progress' ? 'Em andamento' : seatsText(this.activities.seatsFree(a)),
+          seats: this.seatsLine(a),
           offer: offerLine(a.kind, this.activities.offerFor(id, a), planId),
           leader: leadersShort(a.leaders),
         };
@@ -437,7 +440,7 @@ export class GroupsPage {
           return {
             id: activity.id,
             kind: activity.kind,
-            title: activity.title,
+            title: activityName(activity),
             line: !leader ? when : enrollment.status === 'waitlist' ? `${when} ${leader}.` : `${when} · ${leader.replace(/^Com /, 'com ')}`,
           };
         })
@@ -460,12 +463,12 @@ export class GroupsPage {
     const offer = standing.kind === 'can_join' ? standing.offer : null;
     return {
       activity,
+      name: activityName(activity),
       kind: KIND_LABELS[activity.kind],
       look: KIND_LOOK[activity.kind],
       character: CHARACTER_LABELS[activity.character],
       characterText: CHARACTER_TEXT[activity.character],
       about: KIND_TEXT[activity.kind],
-      theme: THEME_LABELS[activity.theme],
       meetings: [...activity.meetings]
         .sort((a, b) => a.startAt.localeCompare(b.startAt))
         .map((m) => relativeDateTime(m.startAt, today)),
@@ -476,7 +479,7 @@ export class GroupsPage {
           : null,
       partnerOrg: activity.partnerOrg ?? null,
       leaders: activity.leaders.map(leaderLine),
-      seats: activity.status === 'in_progress' ? 'Em andamento' : seatsText(this.activities.seatsFree(activity)),
+      seats: this.seatsLine(activity),
       standing,
       place: placeOf(activity.kind),
       offer: offer ? offerLine(activity.kind, offer, this.ctx.planId()) : null,
@@ -493,6 +496,17 @@ export class GroupsPage {
     const standing = this.detail()?.standing;
     return standing?.kind === 'can_join' ? standing.position : null;
   });
+  /**
+   * A linha de vagas: só a terapia em grupo tem vagas ("4 vagas", "Lista de espera", "Em andamento"). A capacitação não tem
+   * vagas, lotação nem lista de espera (rodada de 27/11/2026, ponto 9): a linha vem vazia e não aparece.
+   */
+  private seatsLine(activity: Activity): string {
+    if (!this.activities.hasSeatLimit(activity)) {
+      return '';
+    }
+    return activity.status === 'in_progress' ? 'Em andamento' : seatsText(this.activities.seatsFree(activity));
+  }
+
   protected readonly waitlistPosition = computed(() => {
     const standing = this.detail()?.standing;
     return standing?.kind === 'waitlist' ? standing.position : null;
@@ -577,7 +591,7 @@ export class GroupsPage {
     const next = this.activities.nextMeeting(activity);
     const message = outcome.waitlisted
       ? `Você entrou na lista de espera, posição ${outcome.position ?? 1}.`
-      : `Você está ${place.inside} ${activity.title}.${next ? ` Primeiro encontro: ${relativeDateTime(next.startAt, this.clock.today())}.` : ''}`;
+      : `Você está ${place.inside} ${activityName(activity)}.${next ? ` Primeiro encontro: ${relativeDateTime(next.startAt, this.clock.today())}.` : ''}`;
     this.joinOpen.set(false);
     this.resetJoin();
     this.banner.set({ variant: 'ok', text: message });

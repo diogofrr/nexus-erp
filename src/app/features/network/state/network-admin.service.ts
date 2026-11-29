@@ -3,6 +3,7 @@ import { AuditLogService } from '@core/audit';
 import { AuthService, canWriteSubArea } from '@core/auth';
 import { Clock, addDays, daysBetween, weekday } from '@core/clock';
 import { Database } from '@core/data';
+import { planIdOfCaregiver } from '@core/data/plan-lookup';
 import { formatDate } from '@core/format';
 import {
   Accreditation,
@@ -32,8 +33,12 @@ import {
   isSearchable,
   shouldSuspendForExpiredDocument,
 } from '@core/rules';
-import { isValidRating, serviceRequestProblem } from '@core/rules/service-requests';
+import { isValidRating, planCanRequestService, serviceRequestProblem } from '@core/rules/service-requests';
 import { DOCUMENT_KIND_LABEL } from './network-labels';
+
+/** A frase da equipe quando o cuidador está no plano Livre, que não tem a rede credenciada (AC-R27-136). */
+export const REQUEST_PLAN_BLOCKED_TEXT =
+  'Este cuidador está no plano Livre, que não inclui a rede credenciada. O pedido só pode ser registrado a partir do plano Essencial.';
 
 export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -791,6 +796,10 @@ export class NetworkAdminService {
     const need = input.need.trim();
     if (!this.db.caregivers.exists(input.caregiverId)) {
       return fail('Escolha o cuidador que fez o pedido.');
+    }
+    // Rodada de 27/11/2026 (ponto 11): o plano Livre não tem Rede, nem pelo registro da equipe (AC-R27-136).
+    if (!planCanRequestService(planIdOfCaregiver(this.db, input.caregiverId))) {
+      return fail(REQUEST_PLAN_BLOCKED_TEXT);
     }
     // A regra é a mesma do aplicativo do cuidador (`core/rules/service-requests.ts`); aqui só a frase da equipe.
     const problem = serviceRequestProblem(provider, input.need, input.modality);

@@ -3,6 +3,7 @@ import { AuditLogService } from '../audit/audit-log.service';
 import { CaregiverOwnership, NOT_OWNER_TEXT } from '../auth/caregiver-ownership';
 import { Clock } from '../clock/clock.service';
 import { Database } from '../data/database';
+import { planIdOfCaregiver } from '../data/plan-lookup';
 import {
   ID,
   ISODate,
@@ -18,12 +19,15 @@ import {
   evaluationScore,
   isSearchable,
   providerAverage,
+  wellRatedLabel,
 } from '../rules/arp';
 import { FREE_TEXT_MAX_CHARS, isTooLong, tooLongText } from '../rules/text-limits';
 import {
+  NETWORK_PLAN_BLOCKED,
   evaluationProblem,
   isEvaluationEditable,
   isRequestOpen,
+  planHasNetwork,
   providerAcceptsAppRequests,
   serviceRequestProblem,
 } from '../rules/service-requests';
@@ -34,7 +38,8 @@ export type CaregiverResult<T> =
 
 /**
  * O profissional como o CUIDADOR o vê (RN-REDE-19, 30, RN-ARP-04, RN-ARP-18): nome, especialidade, cidade, registro,
- * se atende em casa, as condições para quem é da Nexus, o telefone, "em destaque" e a nota (só com 5 avaliações ou mais).
+ * se atende em casa, as condições para quem é da Nexus, o telefone, o selo "bem avaliado" e a nota (só com 5 avaliações
+ * ou mais). O antigo "em destaque" (`highlight`) saiu da ficha pública: no aplicativo do cuidador o selo é o único sinal.
  * NÃO existe aqui faixa de monitoramento, taxa de recusa, comissão, disponibilidade, reclamação grave nem documento:
  * quem monta a tela não consegue vazar o que o tipo não carrega.
  */
@@ -45,8 +50,14 @@ export interface ProviderPublicView {
   specialtyLabel: string;
   city: string;
   homeCare: boolean;
-  /** Zona de excelência: aparece primeiro, mas nunca tira os outros da lista (RN-REDE-19). */
-  highlight: boolean;
+  /**
+   * Selo "bem avaliado" (rodada de 27/11/2026, ponto 6): prestador ativo, média de 4,7 ou mais em pelo menos 10
+   * avaliações. Calculado na hora, com a mesma média de `average`. Aparece primeiro na busca, mas nunca tira os outros
+   * da lista (RN-REDE-19). Nenhuma tela refaz a conta.
+   */
+  wellRated: boolean;
+  /** O texto do selo: "Profissional bem avaliado" (pessoa física) ou "Parceiro bem avaliado" (empresa); `null` sem selo. */
+  wellRatedLabel: string | null;
   /** Texto do prestador sobre as condições para quem é da Nexus (só se mostra do Essencial em diante). */
   conditions: string;
   /** "CREFITO-MG 00001-F (fictício)"; `null` quando não há conselho. */
@@ -115,8 +126,12 @@ function fail<T>(error: string, field?: 'need' | 'modality' | 'technical' | 'pun
  * RN-ARP-02, 04, 16, RN-LGPD-13). Usa as mesmas regras puras da equipe (`rules/service-requests.ts`, `rules/arp.ts`),
  * mas as respostas vão na voz do cuidador e a checagem de perfil é a de dono do próprio pedido, não a da equipe.
  *
+ * - **O plano Livre não tem Rede** (rodada de 27/11/2026, ponto 11). A recusa é daqui, não da tela: com a sessão de um
+ *   cuidador do Livre a busca vem vazia e a ficha não existe; os pedidos dele não são listados; pedir, cancelar, avaliar e
+ *   corrigir falham. Ao subir de plano tudo volta na hora, com o histórico. Sem sessão de cuidador (a equipe e os testes do
+ *   núcleo) a busca e a ficha continuam valendo, como nas demais bordas do `CaregiverOwnership`.
  * - Só prestador ativo ou em monitoramento aparece (RN-REDE-18). O de monitoramento aparece como qualquer outro.
- * - A ordem é "em destaque primeiro, depois alfabética" (S-08): a Nexus não indica "o melhor" (RN-ATD-13).
+ * - A ordem é "com o selo de bem avaliado primeiro, depois alfabética" (S-08): a Nexus não indica "o melhor" (RN-ATD-13).
  * - Ao prestador só vão nome, contato e o que a pessoa precisa: o pedido não carrega dado de saúde (RN-LGPD-13).
  * - A resposta do prestador é registrada pela equipe (ele não tem login).
  */
@@ -127,14 +142,30 @@ export class CaregiverNetworkService {
   private readonly audit = inject(AuditLogService);
   private readonly ownership = inject(CaregiverOwnership);
 
+  // ===== Acesso por plano =====
+
+  /** O plano deste cuidador tem a Rede? (do Essencial em diante). */
+  hasNetwork(caregiverId: ID): boolean {
+    return planHasNetwork(planIdOfCaregiver(this.db, caregiverId));
+  }
+
+  /** A Rede existe para quem está na sessão? Sem sessão de cuidador (equipe, testes do núcleo), sim. */
+  private sessionHasNetwork(): boolean {
+    const actor = this.ownership.actorId();
+    return actor === null || this.hasNetwork(actor);
+  }
+
   // ===== Busca e ficha =====
 
-  /** Todos os profissionais que aparecem na busca, em destaque primeiro e depois por nome. */
+  /** Todos os profissionais que aparecem na busca, com o selo de bem avaliado primeiro e depois por nome. Vazio no Livre. */
   searchable(): ProviderPublicView[] {
+    if (!this.sessionHasNetwork()) {
+      return [];
+    }
     return this.db.providers
       .query((p) => isSearchable(p.status))
       .map((p) => this.toView(p))
-      .sort((a, b) => (a.highlight === b.highlight ? 0 : a.highlight ? -1 : 1) || a.name.localeCompare(b.name, 'pt-BR'));
+      .sort((a, b) => (a.wellRated === b.wellRated ? 0 : a.wellRated ? -1 : 1) || a.name.localeCompare(b.name, 'pt-BR'));
   }
 
   /** Resultado da busca por necessidade e/ou nome; sem filtro nenhum devolve vazio (a tela pede a necessidade). */
@@ -153,11 +184,20 @@ export class CaregiverNetworkService {
 
   /** Quantos aparecem em cada necessidade (a contagem do cabeçalho da lista). */
   countIn(category: ProviderCategory): number {
+    if (!this.sessionHasNetwork()) {
+      return 0;
+    }
     return this.db.providers.count((p) => p.category === category && isSearchable(p.status));
   }
 
-  /** A ficha; `undefined` para quem não existe ou não aparece na busca (a tela não diz qual dos dois, RN-REDE-18). */
+  /**
+   * A ficha; `undefined` para quem não existe ou não aparece na busca (a tela não diz qual dos dois, RN-REDE-18) e para
+   * a sessão de um cuidador do Livre (a Rede não existe para ele).
+   */
   viewOf(providerId: ID): ProviderPublicView | undefined {
+    if (!this.sessionHasNetwork()) {
+      return undefined;
+    }
     const provider = this.db.providers.get(providerId);
     return provider && isSearchable(provider.status) ? this.toView(provider) : undefined;
   }
@@ -169,6 +209,8 @@ export class CaregiverNetworkService {
       council.body === 'NONE' || !council.number
         ? null
         : `${council.body}${council.state ? `-${council.state}` : ''} ${council.number}${council.fictitious ? ' (fictício)' : ''}`;
+    const average = evaluations.length >= ARP_MIN_EVALUATIONS ? providerAverage(evaluations) : null;
+    const seal = wellRatedLabel(provider, average, evaluations.length);
     return {
       id: provider.id,
       name: provider.name,
@@ -176,11 +218,12 @@ export class CaregiverNetworkService {
       specialtyLabel: provider.specialtyLabel,
       city: provider.city,
       homeCare: provider.homeCare,
-      highlight: provider.highlight,
+      wellRated: seal !== null,
+      wellRatedLabel: seal,
       conditions: provider.conditionsForNexusUsers,
       councilLabel,
       phone: provider.phone,
-      average: evaluations.length >= ARP_MIN_EVALUATIONS ? providerAverage(evaluations) : null,
+      average,
       evaluationCount: evaluations.length,
       canRequest: providerAcceptsAppRequests(provider),
     };
@@ -188,9 +231,9 @@ export class CaregiverNetworkService {
 
   // ===== Pedidos =====
 
-  /** Os pedidos do cuidador, do mais recente para o mais antigo. */
+  /** Os pedidos do cuidador, do mais recente para o mais antigo. Vazio no Livre (o histórico volta ao subir de plano). */
   requestsOf(caregiverId: ID): ServiceRequest[] {
-    if (!this.ownership.ownsCaregiver(caregiverId)) {
+    if (!this.ownership.ownsCaregiver(caregiverId) || !this.hasNetwork(caregiverId)) {
       return [];
     }
     return this.db.serviceRequests
@@ -239,6 +282,9 @@ export class CaregiverNetworkService {
     if (!caregiver || caregiver.status === 'closed') {
       return fail('Entre no aplicativo para pedir um serviço.');
     }
+    if (!this.hasNetwork(caregiverId)) {
+      return fail(NETWORK_PLAN_BLOCKED);
+    }
     const provider = this.db.providers.get(input.providerId);
     const problem = serviceRequestProblem(provider, input.need, input.modality);
     if (problem === 'no_provider' || problem === 'not_searchable' || !provider) {
@@ -281,6 +327,9 @@ export class CaregiverNetworkService {
     if (!request || request.caregiverId !== caregiverId || !this.ownership.ownsCaregiver(caregiverId)) {
       return fail('Não encontramos este pedido.');
     }
+    if (!this.hasNetwork(caregiverId)) {
+      return fail(NETWORK_PLAN_BLOCKED);
+    }
     if (!isRequestOpen(request.status)) {
       return fail('Este pedido não pode mais ser cancelado.');
     }
@@ -300,6 +349,9 @@ export class CaregiverNetworkService {
     const request = this.db.serviceRequests.get(requestId);
     if (!request || request.caregiverId !== caregiverId || !this.ownership.ownsCaregiver(caregiverId)) {
       return fail('Não encontramos este serviço.');
+    }
+    if (!this.hasNetwork(caregiverId)) {
+      return fail(NETWORK_PLAN_BLOCKED);
     }
     const problem = evaluationProblem(request, input.technical, input.punctuality);
     if (problem === 'bad_technical') {
@@ -341,6 +393,9 @@ export class CaregiverNetworkService {
     const evaluation = request?.evaluationId ? this.db.providerEvaluations.get(request.evaluationId) : undefined;
     if (!request || request.caregiverId !== caregiverId || !evaluation || !this.ownership.ownsCaregiver(caregiverId)) {
       return fail('Não encontramos esta avaliação.');
+    }
+    if (!this.hasNetwork(caregiverId)) {
+      return fail(NETWORK_PLAN_BLOCKED);
     }
     if (!isEvaluationEditable(evaluation, this.clock.today())) {
       return fail('Prazo de correção encerrado.');

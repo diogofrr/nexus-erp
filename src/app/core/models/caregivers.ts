@@ -1,3 +1,4 @@
+import { ProviderCategory } from './network';
 import { Audited, Channel, ID, ISODate, ISODateTime, TimeOfDay } from './primitives';
 
 export type Sex = 'female' | 'male' | 'other' | 'undisclosed';
@@ -83,11 +84,20 @@ export interface DoseCheck extends Audited {
   givenAt: ISODateTime;
 }
 
+/**
+ * O tipo de um compromisso da Agenda (rodada de 27/11/2026, ponto 12): "Consulta ou compromisso" (livre), "Terapia" e um
+ * para cada tipo de serviço da rede credenciada, menos Psicologia (o ícone "Terapia" cobre). Escolher um tipo da rede
+ * não cria pedido nem liga o compromisso a um prestador: é só o ícone que distingue o compromisso. Os tipos antigos
+ * (`medical`, `physio`, `psychological`, `other`) foram trocados pela migração v5.
+ */
+export type CareAppointmentKind = 'appointment' | 'therapy' | Exclude<ProviderCategory, 'psychology'>;
+
 export interface CareAppointment extends Audited {
   elderId: ID;
   title: string;
+  /** Dia e hora em um instante só (o campo "Quando" da tela). */
   at: ISODateTime;
-  kind: 'medical' | 'physio' | 'psychological' | 'other';
+  kind: CareAppointmentKind;
   providerId?: ID;
   reminder: boolean;
   /** Onde ou com quem, em texto livre (opcional): "Clínica Movimento Vital". Preenchido pelo cuidador no aplicativo. */

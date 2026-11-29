@@ -61,16 +61,28 @@ describe('Área groups (Encontros)', () => {
       expect(app.root.querySelector('main app-cg-section[data-kind="open_circle"]')).toBeNull();
       expect(mainText(app)).not.toMatch(/roda de conversa/i);
       expect(sectionCards(app, 'training')).toEqual(['Primeiros socorros em casa', 'Higiene e banho no leito']);
-      expect(sectionCards(app, 'group_therapy')).toEqual(['Organização da rotina', 'Lidar com as perdas, em grupo']);
+      // A terapia em grupo não tem tema: cada turma aparece pelo nome de quem conduz (AC-R27-85). As 7 pessoas da equipe têm turma.
+      expect(sectionCards(app, 'group_therapy')).toEqual([
+        'Terapia em grupo com Luzia Luzdalma',
+        'Terapia em grupo com Isabelle Ramos',
+        'Terapia em grupo com Gustavo Medeiros',
+        'Terapia em grupo com Marina Gomes',
+        'Terapia em grupo com João Eduardo',
+        'Terapia em grupo com Maria José',
+      ]);
       // Cada seção leva o selo do tipo, com ícone e nome (nunca só a cor).
       expect(norm(app.root.querySelector('app-cg-section[data-kind="training"] app-cg-event-badge')?.textContent)).toBe('Capacitação');
-      // Cada cartão: o tipo, a data e a hora, o local, as vagas ou "Lista de espera".
+      // Cada cartão: o tipo, a data e a hora e o local. A capacitação não tem vagas nem lista de espera (AC-R27-95).
       const higiene = norm(card(app, 'Higiene e banho no leito')?.textContent);
       expect(higiene).toContain('Capacitação');
       expect(higiene).toContain('Próximo encontro: seg, 16/11, às 09:00');
-      expect(higiene).toContain('No espaço de coworking · Lista de espera');
+      expect(higiene).toContain('No espaço de coworking');
+      expect(higiene).not.toMatch(/Lista de espera|vaga|Lotad/);
       expect(higiene).toContain('Incluída no seu plano');
-      expect(norm(card(app, 'Organização da rotina')?.textContent)).toContain('On-line');
+      // A terapia em grupo continua com vagas.
+      const gustavo = norm(card(app, 'Terapia em grupo com Gustavo Medeiros')?.textContent);
+      expect(gustavo).toContain('On-line');
+      expect(gustavo).toContain('12 vagas');
     });
 
     it('Livre e Essencial: a terapia em grupo não aparece em lugar nenhum, sem cadeado nem "Disponível no plano"', async () => {
@@ -126,7 +138,7 @@ describe('Área groups (Encontros)', () => {
         (r) => `${norm(r.querySelector('.cg-row__title')?.textContent)} | ${norm(r.querySelector('.cg-row__desc')?.textContent)}`,
       );
       expect(rows).toEqual([
-        'Sobrecarga e autocuidado | Próximo encontro: sáb, 07/11, às 14:00 · com Jessica Rosa',
+        'Terapia em grupo com Jessica Rosa | Próximo encontro: sáb, 07/11, às 14:00 · com Jessica Rosa',
         'Prevenção de quedas | Próximo encontro: sáb, 14/11, às 14:00 · com Dra. Renata Sampaio',
       ]);
       TestBed.resetTestingModule();
@@ -148,9 +160,9 @@ describe('Área groups (Encontros)', () => {
 
     it('tocar no cartão abre o detalhe com ?atividade= e o foco vai ao título; Voltar leva à lista', async () => {
       const app = await bootCaregiverApp('cg_0001', { url: URL });
-      await click(app, card(app, 'Organização da rotina'));
+      await click(app, card(app, 'Terapia em grupo com Gustavo Medeiros'));
       expect(app.router.url).toBe(detail('act_0008'));
-      expect(app.root.querySelector('main h1')?.textContent?.trim()).toBe('Organização da rotina');
+      expect(app.root.querySelector('main h1')?.textContent?.trim()).toBe('Terapia em grupo com Gustavo Medeiros');
       expect(document.activeElement?.tagName).toBe('H1');
       await click(app, app.root.querySelector('main a.cg-page-header__back'));
       expect(app.router.url).toBe(URL);

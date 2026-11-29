@@ -47,11 +47,12 @@ const MEDICATIONS: readonly { name: string; dosage: string }[] = [
 ];
 
 const APPOINTMENTS: readonly { title: string; kind: CareAppointment['kind'] }[] = [
-  { title: 'Consulta de rotina com clínico geral', kind: 'medical' },
-  { title: 'Sessão de fisioterapia', kind: 'physio' },
-  { title: 'Retorno com geriatra', kind: 'medical' },
-  { title: 'Atendimento com psicólogo da Nexus', kind: 'psychological' },
-  { title: 'Exames de sangue', kind: 'other' },
+  { title: 'Consulta de rotina com clínico geral', kind: 'appointment' },
+  // Para quem está no Livre o tipo vira "Consulta ou compromisso" no fim da semente (`alignAppointmentKindsWithPlan`).
+  { title: 'Sessão de fisioterapia', kind: 'physiotherapy' },
+  { title: 'Retorno com geriatra', kind: 'appointment' },
+  { title: 'Sessão de terapia', kind: 'therapy' },
+  { title: 'Exames de sangue', kind: 'appointment' },
 ];
 
 const FEATURES: readonly string[] = [

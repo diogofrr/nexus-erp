@@ -475,6 +475,24 @@ describe('M08 Rede credenciada', () => {
       expect(admin().createRequest({ caregiverId, providerId: 'prv_02', need: ' ', modality: 'at_provider' }).ok).toBe(false);
     });
 
+    it('AC-R27-136: registrar pedido em nome de cuidador do plano Livre é recusado com frase clara; do Essencial em diante, vale', async () => {
+      app = await bootApp({ userId: 'u1', url: '/app/rede/solicitacoes' });
+      const before = app.db.serviceRequests.size();
+      // João (cg_0003), Marlene (cg_0004) e Raimunda (cg_0018) estão no Livre, que não tem a rede credenciada.
+      ['cg_0003', 'cg_0004', 'cg_0018'].forEach((caregiverId) => {
+        const refused = admin().createRequest({ caregiverId, providerId: 'prv_01', need: 'Fisioterapia', modality: 'at_provider' });
+        expect(refused.ok ? '' : refused.error).toBe(
+          'Este cuidador está no plano Livre, que não inclui a rede credenciada. O pedido só pode ser registrado a partir do plano Essencial.',
+        );
+      });
+      expect(app.db.serviceRequests.size()).toBe(before);
+      // Maria (Essencial), Rita (Cuida) e Lourdes (Sustenta): o registro continua valendo.
+      ['cg_0002', 'cg_0008', 'cg_0024'].forEach((caregiverId) => {
+        expect(admin().createRequest({ caregiverId, providerId: 'prv_03', need: 'Fisioterapia', modality: 'at_provider' }).ok, caregiverId).toBe(true);
+      });
+      expect(app.db.serviceRequests.size()).toBe(before + 3);
+    });
+
     it('lista de solicitações: novas primeiro, detalhe em gaveta pela URL e ações conforme o estado', async () => {
       app = await bootApp({ userId: 'u1', url: '/app/rede/solicitacoes' });
       expect(text(all('tbody tr')[0] ?? null)).toContain('Aguardando resposta');

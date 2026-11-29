@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
+import { addDays } from '../clock/date-utils';
 import { AvailabilitySlot, ID } from '../models';
 import { configureCoreTest } from '../testing/test-helpers';
 import { BookingInput, SessionBookingService } from './session-booking.service';
@@ -234,5 +235,44 @@ describe('SessionBookingService (o miolo de agendar do núcleo, RN-ATD-02 a 05, 
     const denied = booking.schedule(input(priority, 'cg_0004'));
     expect(denied.ok).toBe(false);
     expect(booking.schedule(input(priority, 'cg_0001')).ok).toBe(true);
+  });
+});
+
+describe('rodada de 27/11/2026, ponto 1: os 7 psicólogos com horário e com o nome completo', () => {
+  const NAMES = ['Jessica Rosa', 'Isabelle Ramos', 'Marina Gomes', 'Gustavo Medeiros', 'João Eduardo', 'Maria José', 'Luzia Luzdalma'];
+
+  it('AC-R27-03: o nome de quem atende vem completo, nunca só o primeiro nome', () => {
+    const { booking } = setup();
+    expect(booking.activePsychologists().map((p) => booking.psychologistFullName(p.id))).toEqual(NAMES);
+    expect(booking.psychologistFullName('psy_0005')).toBe('João Eduardo');
+    expect(booking.psychologistFullName('psy_0006')).toBe('Maria José');
+    expect(booking.psychologistFullName('psy_9999')).toBe('');
+  });
+
+  it('AC-R27-02: nos próximos 14 dias há horário livre com cada um dos 7, para quem é do Cuida e do Sustenta, já na semente', () => {
+    const { booking, clock } = setup();
+    const limit = booking.startOf({ date: addDays(clock.today(), 14), start: '23:59' });
+    ['cg_0001', 'cg_0027'].forEach((caregiverId) => {
+      const priority = booking.canSeePriority(caregiverId);
+      booking.activePsychologists().forEach((psy) => {
+        const free = booking.freeSlots(psy.id, priority).filter((s) => booking.startOf(s) <= limit);
+        expect(free.length, `${caregiverId} ${psy.displayName}`).toBeGreaterThanOrEqual(1);
+      });
+    });
+  });
+
+  it('a agenda recorrente encontra os horários que a semente já criou para quem entrou agora e não duplica nenhum', () => {
+    const { booking, db } = setup();
+    const before = db.availabilitySlots.count((s) => ['psy_0005', 'psy_0006', 'psy_0007'].includes(s.psychologistId));
+    expect(before).toBe(60);
+    booking.ensureOpenAvailability(14);
+    expect(db.availabilitySlots.count((s) => ['psy_0005', 'psy_0006', 'psy_0007'].includes(s.psychologistId))).toBe(60);
+    const keys = db.availabilitySlots.list().map((s) => `${s.psychologistId} ${s.date} ${s.start}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    // Chamar de novo, com a janela padrão, só acrescenta os dias além dos 14 e continua sem repetir.
+    booking.ensureOpenAvailability();
+    const after = db.availabilitySlots.list().map((s) => `${s.psychologistId} ${s.date} ${s.start}`);
+    expect(new Set(after).size).toBe(after.length);
+    expect(booking.ensureOpenAvailability()).toBe(0);
   });
 });

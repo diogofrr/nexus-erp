@@ -26,13 +26,14 @@ import {
 } from '@shared/ui';
 import { valueOf } from '@shared/ui/util/form-events';
 import { GroupMembershipService } from '@core/groups';
+import { activityName, activityScheduleLine, hasSeatLimit } from '@core/rules/activity-labels';
 import {
   ACTIVITY_STATUS_VIEW,
   CHARACTER_LABELS,
-  GROUP_THEMES,
   KIND_LABELS,
   MODE_LABELS,
   THEME_LABELS,
+  themeLabelOf,
   TRAINING_THEMES,
 } from '../state/groups-labels';
 import { GroupsService } from '../state/groups.service';
@@ -42,7 +43,8 @@ interface ActivityRow {
   title: string;
   kind: Activity['kind'];
   kindText: string;
-  theme: string;
+  /** A segunda linha: o tema na capacitação; o dia e a hora na terapia em grupo (que não tem tema). */
+  subline: string;
   character: string;
   status: Activity['status'];
   next: string;
@@ -71,7 +73,9 @@ const VIEWS: SegmentOption<'lista' | 'calendario'>[] = [
 
 /**
  * SCR-M07-01, Programação: lista e calendário mensal de capacitações e terapia em grupo. Filtros por tipo, tema, estado e local ficam na URL. Cada atividade mostra o caráter
- * ("orientação e psicoeducação" ou "psicoterapia") e as vagas; a lotada mostra a lista de espera. O psicólogo vê
+ * ("orientação e psicoeducação" ou "psicoterapia") e as vagas; a turma de terapia lotada mostra a lista de espera (a
+ * capacitação não tem vagas: mostra só os inscritos). A terapia em grupo aparece pelo nome composto e pelo dia e hora
+ * (`activityName` e `activityScheduleLine`); o filtro de tema vale só para capacitação. O psicólogo vê
  * por padrão os grupos que conduz.
  */
 @Component({
@@ -117,19 +121,12 @@ const VIEWS: SegmentOption<'lista' | 'calendario'>[] = [
         <app-filter-chips label="Tipo" [options]="kindOptions" [value]="kind()" (valueChange)="list.setFilter('tipo', $event)" />
         <app-filter-chips label="Estado" [options]="statusOptions" [value]="status()" (valueChange)="list.setFilter('estado', $event)" />
         <app-filter-chips label="Local" [options]="placeOptions" [value]="place()" (valueChange)="list.setFilter('local', $event)" />
-        <app-form-field label="Tema" controlId="program-theme" class="program-theme">
+        <app-form-field label="Tema da capacitação" controlId="program-theme" class="program-theme">
           <select appInput [value]="theme() ?? ''" (change)="list.setFilter('tema', valueOf($event) || null)" data-role="theme-filter">
             <option value="">Todos os temas</option>
-            <optgroup label="Grupos">
-              @for (t of groupThemes; track t) {
-                <option [value]="t" [selected]="theme() === t">{{ themeLabel(t) }}</option>
-              }
-            </optgroup>
-            <optgroup label="Capacitações">
-              @for (t of trainingThemes; track t) {
-                <option [value]="t" [selected]="theme() === t">{{ themeLabel(t) }}</option>
-              }
-            </optgroup>
+            @for (t of trainingThemes; track t) {
+              <option [value]="t" [selected]="theme() === t">{{ themeLabel(t) }}</option>
+            }
           </select>
         </app-form-field>
       </div>
@@ -154,7 +151,7 @@ const VIEWS: SegmentOption<'lista' | 'calendario'>[] = [
         >
           <ng-template appCell="title" let-row>
             <span class="col-primary">{{ row.title }}</span>
-            <span class="t-caption"> {{ row.theme }}</span>
+            <span class="t-caption" data-role="subline"> {{ row.subline }}</span>
           </ng-template>
           <ng-template appCell="character" let-row>
             <app-badge [variant]="row.kind === 'group_therapy' ? 'gold' : 'info'" [icon]="row.kind === 'group_therapy' ? 'heart-pulse' : 'book-open'">{{ row.character }}</app-badge>
@@ -216,7 +213,6 @@ export class ProgramPageComponent {
     { value: 'meus', label: 'Meus grupos' },
     { value: 'todos', label: 'Todos' },
   ];
-  protected readonly groupThemes = GROUP_THEMES;
   protected readonly trainingThemes = TRAINING_THEMES;
   protected readonly list = createListState({
     key: 'groups',
@@ -236,12 +232,12 @@ export class ProgramPageComponent {
   private readonly month = signal(this.clock.today().slice(0, 7));
 
   protected readonly columns: TableColumn<ActivityRow>[] = [
-    { key: 'title', header: 'Atividade', primary: true, sortable: true, searchText: (r) => `${r.title} ${r.theme} ${r.kindText}` },
+    { key: 'title', header: 'Atividade', primary: true, sortable: true, searchText: (r) => `${r.title} ${r.subline} ${r.kindText}` },
     { key: 'kindText', header: 'Tipo', sortable: true, noSearch: true },
     { key: 'character', header: 'Caráter', sortable: true, noSearch: true },
     { key: 'status', header: 'Estado', sortable: true, sortValue: (r) => ACTIVITY_STATUS_VIEW[r.status].label, noSearch: true },
     { key: 'nextText', header: 'Próximo encontro', sortable: true, sortValue: (r) => r.next || '9999', noSearch: true },
-    { key: 'seats', header: 'Vagas', noSearch: true },
+    { key: 'seats', header: 'Inscritos e vagas', noSearch: true },
     { key: 'leaders', header: 'Responsável', sortable: true },
     { key: 'actions', header: 'Ações', actions: true },
   ];
@@ -278,20 +274,26 @@ export class ProgramPageComponent {
     this.filtered().map((a) => {
       const next = this.svc.nextMeeting(a);
       const stats = this.svc.statsOf(a);
-      const full = a.status === 'full' || (stats.holders >= a.capacity && a.status !== 'finished' && a.status !== 'cancelled');
+      // Só a terapia em grupo tem vagas e lotação; a capacitação mostra só os inscritos (rodada de 27/11/2026, ponto 9).
+      const capacity = stats.capacity;
+      const full =
+        capacity !== null && (a.status === 'full' || (stats.holders >= capacity && a.status !== 'finished' && a.status !== 'cancelled'));
       return {
         id: a.id,
-        title: a.title,
+        title: activityName(a),
         kind: a.kind,
         kindText: KIND_LABELS[a.kind],
-        theme: THEME_LABELS[a.theme],
+        subline: hasSeatLimit(a) ? (activityScheduleLine(a, this.clock.now()) ?? '') : themeLabelOf(a),
         character: CHARACTER_LABELS[a.character],
         status: a.status,
         next: next?.startAt ?? '',
         nextText: next ? `${formatDate(next.startAt)} às ${formatTime(next.startAt)}` : 'Sem encontro a vir',
-        seats: full
-          ? `Lotado: ${stats.holders} de ${a.capacity}${stats.waitlisted > 0 ? `, ${stats.waitlisted} na lista de espera` : ''}`
-          : `${stats.holders} de ${a.capacity} vagas`,
+        seats:
+          capacity === null
+            ? `${stats.holders} ${stats.holders === 1 ? 'inscrito' : 'inscritos'}`
+            : full
+              ? `Lotado: ${stats.holders} de ${capacity}${stats.waitlisted > 0 ? `, ${stats.waitlisted} na lista de espera` : ''}`
+              : `${stats.holders} de ${capacity} vagas`,
         leaders: a.leaders.map((l) => l.name).join(', '),
         place: `${MODE_LABELS[a.mode]}`,
       };
@@ -328,7 +330,7 @@ export class ProgramPageComponent {
             id: a.id,
             at: m.startAt,
             when: `${formatDate(m.startAt).slice(0, 5)} às ${formatTime(m.startAt)}`,
-            title: a.title,
+            title: activityName(a),
             kindText: KIND_LABELS[a.kind],
             character: CHARACTER_LABELS[a.character],
             status: a.status,

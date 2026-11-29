@@ -155,18 +155,22 @@ export function providersByBand(snapshots: readonly ArpSnapshot[]): Record<ArpBa
 
 export interface ParticipationStat {
   activityId: string;
-  capacity: number;
+  /** Vagas da turma de terapia em grupo; `null` na capacitação, que não tem limite de vagas. */
+  capacity: number | null;
   enrolled: number;
   present: number;
   /** Presença % = presentes ÷ inscritos x 100. */
   attendancePercent: number | null;
-  /** Preenchimento % = inscritos ÷ vagas x 100. */
+  /** Preenchimento % = inscritos ÷ vagas x 100. `null` quando não há vagas (capacitação: não se aplica). */
   fillPercent: number | null;
 }
 
-/** K28: participação (RN-KPI-08). Inscritos = enrolled, attended e absent; lista de espera e cancelados não contam. */
+/**
+ * K28: participação (RN-KPI-08). Inscritos = enrolled, attended e absent; lista de espera e cancelados não contam. O
+ * preenchimento só vale para a terapia em grupo: a capacitação não tem vagas (rodada de 27/11/2026, ponto 9).
+ */
 export function participationStats(
-  activities: readonly Pick<Activity, 'id' | 'capacity'>[],
+  activities: readonly (Pick<Activity, 'id' | 'capacity'> & Partial<Pick<Activity, 'kind'>>)[],
   enrollments: readonly Pick<ActivityEnrollment, 'activityId' | 'status'>[],
 ): ParticipationStat[] {
   return activities.map((activity) => {
@@ -175,13 +179,14 @@ export function participationStats(
       (e) => e.status === 'enrolled' || e.status === 'attended' || e.status === 'absent',
     ).length;
     const present = mine.filter((e) => e.status === 'attended').length;
+    const capacity = activity.kind !== 'training' && typeof activity.capacity === 'number' ? activity.capacity : null;
     return {
       activityId: activity.id,
-      capacity: activity.capacity,
+      capacity,
       enrolled,
       present,
       attendancePercent: percentOf(present, enrolled, 1),
-      fillPercent: percentOf(enrolled, activity.capacity, 1),
+      fillPercent: capacity === null ? null : percentOf(enrolled, capacity, 1),
     };
   });
 }

@@ -112,8 +112,8 @@ describe('Rotina (UX C5 e C6)', () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
       const agenda = TestBed.inject(AgendaService);
       const elderId = app.context.elderId() as string;
-      expect(() => agenda.add(elderId, { title: '', kind: 'other', date: '2026-11-03', time: '10:00', place: '', reminder: true })).toThrow(AgendaError);
-      const created = agenda.add(elderId, { title: '  Exame  ', kind: 'medical', date: '2026-11-07', time: '09:00', place: ' Laboratório ', reminder: true });
+      expect(() => agenda.add(elderId, { title: '', kind: 'appointment', date: '2026-11-03', time: '10:00', place: '', reminder: true })).toThrow(AgendaError);
+      const created = agenda.add(elderId, { title: '  Exame  ', kind: 'appointment', date: '2026-11-07', time: '09:00', place: ' Laboratório ', reminder: true });
       expect(created.title).toBe('Exame');
       expect(created.place).toBe('Laboratório');
       expect(created.at).toBe('2026-11-07T09:00:00-03:00');
@@ -236,7 +236,7 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(q('[data-date="2026-11-05"]')?.getAttribute('aria-label')).toContain('1 compromisso: Consulta');
       expect(q('[data-date="2026-11-09"]')?.getAttribute('aria-label')).toContain('Para você');
       // A legenda só traz os tipos que aparecem no mês.
-      expect(all('.cg-cal__legend li').map(text)).toEqual(expect.arrayContaining(['Consulta', 'Fisioterapia', 'Para você']));
+      expect(all('.cg-cal__legend li').map(text)).toEqual(expect.arrayContaining(['Consulta ou compromisso', 'Fisioterapia', 'Para você']));
     });
 
     it('sem compromisso nenhum: o calendário aparece, sem legenda, e o dia diz que não há nada marcado', async () => {
@@ -260,7 +260,7 @@ describe('Rotina (UX C5 e C6)', () => {
         elderId: app.context.elderId() as string,
         title: 'Consulta de ontem',
         at: '2026-11-03T10:00:00-03:00',
-        kind: 'medical',
+        kind: 'appointment',
         reminder: true,
       });
       await flush();
@@ -333,7 +333,20 @@ describe('Rotina (UX C5 e C6)', () => {
       await pickDay('2026-11-12');
       await click(addButton());
       expect(inSheet<HTMLInputElement>('#apt-date').value).toBe('2026-11-12');
-      expect(Array.from(sheet().querySelectorAll('.routine-chip')).map(text)).toEqual(['Consulta', 'Fisioterapia', 'Psicologia', 'Outro']);
+      // Ana (Cuida) tem a Rede: escolhe entre "Consulta ou compromisso", "Terapia" e os tipos de serviço da rede, sem Psicologia.
+      expect(Array.from(sheet().querySelectorAll('.routine-chip')).map(text)).toEqual([
+        'Consulta ou compromisso',
+        'Terapia',
+        'Fisioterapia',
+        'Cuidador(a)',
+        'Atendimento domiciliar',
+        'Enfermagem',
+        'Farmácia',
+        'Clínica',
+        'Nutrição',
+        'Advocacia',
+        'Serviço especializado',
+      ]);
       // "Lembrar de mim" vem ligado (AC-CG-62).
       expect(inSheet('app-cg-switch button').getAttribute('aria-checked')).toBe('true');
       await fillNew('Consulta com o dentista', 0, '2026-11-12', '15:30');
@@ -341,7 +354,7 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(all('dialog[open]')).toHaveLength(0);
       const created = app.db.careAppointments.find((a) => a.title === 'Consulta com o dentista');
       expect(created?.at).toBe('2026-11-12T15:30:00-03:00');
-      expect(created?.kind).toBe('medical');
+      expect(created?.kind).toBe('appointment');
       expect(created?.reminder).toBe(true);
       expect(created?.elderId).toBe(app.context.elderId());
       expect(selectedHeading()).toBe('Quinta, 12 de novembro');
@@ -356,6 +369,17 @@ describe('Rotina (UX C5 e C6)', () => {
       await flush();
       expect(app.db.careAppointments.find((a) => a.title === 'Consulta com o dentista')).toBeUndefined();
       expect(q('[data-date="2026-11-12"]')?.getAttribute('aria-label')).not.toContain('compromisso');
+    });
+
+    it('AC-R27-142: no plano Livre só aparecem "Consulta ou compromisso" e "Terapia" (o Livre não tem Rede)', async () => {
+      await open('cg_0003', '/cuidador/rotina/agenda');
+      await click(addButton());
+      expect(Array.from(sheet().querySelectorAll('.routine-chip')).map(text)).toEqual(['Consulta ou compromisso', 'Terapia']);
+      // Um compromisso antigo com tipo da rede aparece como "Consulta ou compromisso"; o dado guardado não muda (AC-R27-151).
+      const created = app.db.careAppointments.create({ elderId: app.context.elderId() as string, title: 'Fisioterapia antiga', at: '2026-11-30T10:00:00-03:00', kind: 'physiotherapy', reminder: false });
+      await flush();
+      expect(q('[data-date="2026-11-30"]')?.getAttribute('aria-label')).toContain('1 compromisso: Consulta ou compromisso');
+      expect(app.db.careAppointments.require(created.id).kind).toBe('physiotherapy');
     });
 
     it('adicionar em outro mês: o calendário acompanha o dia (e o mês) do que foi salvo', async () => {
@@ -413,9 +437,9 @@ describe('Rotina (UX C5 e C6)', () => {
       await click(sheetButton('Salvar compromisso'));
       expect(text(sheet())).toContain('Escolha o tipo do compromisso.');
       expect(app.db.careAppointments.find((a) => a.title === 'Exame de vista')).toBeUndefined();
-      await click(sheet().querySelectorAll<HTMLInputElement>('input[type="radio"]')[2]);
+      await click(sheet().querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]);
       await click(sheetButton('Salvar compromisso'));
-      expect(app.db.careAppointments.find((a) => a.title === 'Exame de vista')?.kind).toBe('psychological');
+      expect(app.db.careAppointments.find((a) => a.title === 'Exame de vista')?.kind).toBe('therapy');
     });
 
     it('com o dia preenchido faltam só título, tipo e hora; apagar o dia traz o pedido de volta', async () => {
@@ -617,8 +641,8 @@ describe('Rotina (UX C5 e C6)', () => {
     it('"Ver anteriores" mostra os últimos 7 dias só para ler, e "Ver mais datas" amplia para 30 dias', async () => {
       await openList('cg_0001', '/cuidador/rotina/agenda');
       const elderId = app.context.elderId() as string;
-      app.db.careAppointments.create({ elderId, title: 'Consulta antiga', at: '2026-11-02T10:00:00-03:00', kind: 'medical', reminder: true });
-      app.db.careAppointments.create({ elderId, title: 'Consulta longe', at: '2026-11-25T10:00:00-03:00', kind: 'medical', reminder: true });
+      app.db.careAppointments.create({ elderId, title: 'Consulta antiga', at: '2026-11-02T10:00:00-03:00', kind: 'appointment', reminder: true });
+      app.db.careAppointments.create({ elderId, title: 'Consulta longe', at: '2026-11-25T10:00:00-03:00', kind: 'appointment', reminder: true });
       await flush();
       expect(text(q('main'))).not.toContain('Consulta antiga');
       expect(text(q('main'))).not.toContain('Consulta longe');

@@ -8,8 +8,9 @@
  *   qualquer pessoa cadastrada participa pagando avulsa (pelo valor de cada capacitação), em qualquer plano.
  * - `card`, `exclusive_content`, `network_conditions`: do Essencial em diante (RN-PLN-05, 08, RN-CRT-02);
  *   `network_differentiated`: só o Sustenta (RN-PLN-07).
- * - RN-REDE-25 e decisão do líder (S-09): a jornada não tem restrição de plano; no Livre a pessoa também PEDE serviço
- *   (`request_service`, para todos).
+ * - Rodada de 27/11/2026 (pedido do dono, ponto 11): o plano Livre NÃO tem Rede. `network_search` e `request_service`
+ *   valem do Essencial em diante; a decisão antiga S-09 ("no Livre também se pede serviço") e a parte de RN-REDE-25 que
+ *   dava a consulta ao Livre ficaram revogadas.
  * - RN-PLN-19: dado de Zarit, alerta ou ARBE nunca vira oferta. Nenhuma frase daqui fala de pontuação, alerta ou risco.
  * - Regra de exibição 1 do docs/20: o app NÃO anuncia o que o plano não inclui fora de Meu plano. `featureAccess().reason`
  *   continua existindo só por compatibilidade com código antigo; nenhuma tela nova deve mostrá-lo.
@@ -67,10 +68,11 @@ function allowedBy(planId: PlanId, feature: CaregiverFeature): boolean {
     case 'organization':
     case 'agenda_reminders':
     case 'content':
-    case 'network_search':
-    case 'request_service':
     case 'training_paid':
       return true;
+    case 'network_search':
+    case 'request_service':
+      return q.network;
     case 'training_included':
       return q.trainingsPerMonth === 'all' || q.trainingsPerMonth > 0;
     case 'group_therapy':

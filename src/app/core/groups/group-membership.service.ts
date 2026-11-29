@@ -5,6 +5,7 @@ import { compareDateTimes } from '../clock/date-utils';
 import { Database } from '../data/database';
 import { planIdOfCaregiver } from '../data/plan-lookup';
 import { Activity, ActivityEnrollment, ID, YearMonth } from '../models';
+import { hasSeatLimit, seatLimitOf } from '../rules/activity-labels';
 import { canAccessActivity } from '../rules/plans';
 import { EnrollmentOffer, QuotaUsage, enrollmentOffer, groupTherapyQuota, monthOf, trainingQuota } from '../rules/plan-quotas';
 
@@ -20,8 +21,10 @@ export interface MembershipChange {
  * porque a regra é disparada por mais de um módulo: a tela de grupos cancela e promove, e a mudança de plano
  * (M04) tira o cuidador das turmas futuras.
  *
- * - A turma lotada abre lista de espera; vaga liberada promove o primeiro da fila (promoção automática).
- * - `Activity.status` vai de `open` a `full` e volta conforme as vagas.
+ * - Só a TERAPIA EM GRUPO tem vagas e lista de espera. A capacitação não tem limite (rodada de 27/11/2026, ponto 9): nunca
+ *   fica lotada, nunca abre fila e a saída de alguém não promove ninguém.
+ * - A turma de terapia lotada abre lista de espera; vaga liberada promove o primeiro da fila (promoção automática).
+ * - `Activity.status` da terapia vai de `open` a `full` e volta conforme as vagas.
  * - Cuidador que cai de plano e perde o acesso (terapia em grupo, docs/20) sai das turmas que ainda não começaram; as turmas
  *   em andamento no ciclo já pago permanecem (AC-M07-09, RN-GRP-17). A capacitação já inscrita fica (incluída ou avulsa).
  * - As cotas mensais (terapia em grupo e capacitação incluída) e a oferta de cada inscrição (`offerFor`) também ficam
@@ -45,8 +48,15 @@ export class GroupMembershipService {
     );
   }
 
-  seatsFree(activity: Pick<Activity, 'id' | 'capacity'>): number {
-    return Math.max(0, activity.capacity - this.seatsTaken(activity.id));
+  /** Vagas livres da turma de terapia; `null` quando a atividade não tem limite de vagas (capacitação). */
+  seatsFree(activity: Pick<Activity, 'id' | 'kind' | 'capacity'>): number | null {
+    const limit = seatLimitOf(activity);
+    return limit === null ? null : Math.max(0, limit - this.seatsTaken(activity.id));
+  }
+
+  /** A turma está lotada? Capacitação nunca está (não tem vagas). */
+  isFull(activity: Pick<Activity, 'id' | 'kind' | 'capacity'>): boolean {
+    return this.seatsFree(activity) === 0;
   }
 
   /** Lista de espera na ordem de chegada. */
@@ -105,13 +115,16 @@ export class GroupMembershipService {
     );
   }
 
-  /** Confere `open` e `full` com as vagas (volta a `open` se uma vaga abre). Outros estados não mudam. */
+  /**
+   * Confere `open` e `full` com as vagas (volta a `open` se uma vaga abre). Outros estados não mudam. A capacitação não
+   * tem vagas: o estado dela nunca é mexido aqui (e `full` nunca é atribuído a ela).
+   */
   syncStatus(activityId: ID): Activity | undefined {
     const activity = this.db.activities.get(activityId);
-    if (!activity || (activity.status !== 'open' && activity.status !== 'full')) {
+    if (!activity || !hasSeatLimit(activity) || (activity.status !== 'open' && activity.status !== 'full')) {
       return activity;
     }
-    const full = this.seatsTaken(activityId) >= activity.capacity;
+    const full = this.isFull(activity);
     const next = full ? 'full' : 'open';
     return next === activity.status ? activity : this.db.activities.update(activityId, { status: next });
   }
@@ -137,15 +150,15 @@ export class GroupMembershipService {
     return { cancelled, promoted };
   }
 
-  /** Promove, na ordem, quem está na fila enquanto houver vaga e a turma aceitar inscrições. */
+  /** Promove, na ordem, quem está na fila enquanto houver vaga e a turma aceitar inscrições. Capacitação não tem fila. */
   fillSeats(activityId: ID): ActivityEnrollment[] {
     const activity = this.db.activities.get(activityId);
-    if (!activity || !this.acceptsEnrollment(activity)) {
+    if (!activity || !hasSeatLimit(activity) || !this.acceptsEnrollment(activity)) {
       return [];
     }
     const promoted: ActivityEnrollment[] = [];
     for (const next of this.waitlist(activityId)) {
-      if (this.seatsTaken(activityId) >= activity.capacity) {
+      if (this.isFull(activity)) {
         break;
       }
       promoted.push(

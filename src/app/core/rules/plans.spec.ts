@@ -39,7 +39,7 @@ describe('Planos (RN-PLN-01 a 10; Figura 1)', () => {
   });
 
   it('os benefícios são progressivos (cada plano inclui o anterior)', () => {
-    expect(planBenefits('livre')).toHaveLength(5);
+    expect(planBenefits('livre')).toHaveLength(4);
     expect(planBenefits('essencial')).toHaveLength(9);
     expect(planBenefits('cuida')).toHaveLength(12);
     expect(planBenefits('sustenta')).toHaveLength(15);
@@ -66,7 +66,11 @@ describe('Planos (RN-PLN-01 a 10; Figura 1)', () => {
     expect(minimumPlanFor('card_discounts')).toBe('essencial');
     expect(minimumPlanFor('support_groups')).toBe('cuida');
     expect(minimumPlanFor('network_differentiated_benefits')).toBe('sustenta');
-    expect(planHasBenefit('livre', 'network_initial_access')).toBe(true);
+    // Rodada de 27/11/2026 (ponto 11): o acesso à rede sai do Livre e começa no Essencial (AC-R27-136).
+    expect(planHasBenefit('livre', 'network_initial_access')).toBe(false);
+    expect(minimumPlanFor('network_initial_access')).toBe('essencial');
+    expect(paidOnly).toContain('network_initial_access' as never);
+    (['essencial', 'cuida', 'sustenta'] as const).forEach((plan) => expect(planHasBenefit(plan, 'network_initial_access')).toBe(true));
     expect(planHasBenefit('livre', 'card_discounts')).toBe(false);
   });
 

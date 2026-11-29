@@ -18,8 +18,20 @@ describe('encontros vistos pelo cuidador (docs/20; RN-GRP-03, 09, 13, 17)', () =
 
   it('a programação só tem encontros abertos, lotados e em andamento, o mais próximo primeiro', () => {
     const programme = service.programme();
-    // Próximos encontros: G1 07/11, G8 10/11, G3 11/11, G9 12/11, G2 14/11, G10 16/11 (sem roda de conversa: G4 e G11 saíram).
-    expect(programme.map((a) => a.id)).toEqual(['act_0001', 'act_0008', 'act_0003', 'act_0009', 'act_0002', 'act_0010']);
+    // Próximos encontros: G1 07/11, G15 08/11, G12 09/11, G8 10/11, G3 11/11 às 16:00, G13 11/11 às 18:00, G9 12/11, G14 13/11,
+    // G2 14/11, G10 16/11 (sem roda de conversa: G4 e G11 saíram; G12 a G15 são as turmas de quem não conduzia nenhuma).
+    expect(programme.map((a) => a.id)).toEqual([
+      'act_0001',
+      'act_0015',
+      'act_0012',
+      'act_0008',
+      'act_0003',
+      'act_0013',
+      'act_0009',
+      'act_0014',
+      'act_0002',
+      'act_0010',
+    ]);
     expect(new Set(programme.map((a) => a.kind))).toEqual(new Set(['training', 'group_therapy']));
     ['act_0005', 'act_0006', 'act_0007', 'act_0004', 'act_0011'].forEach((id) => {
       expect(programme.map((a) => a.id)).not.toContain(id);

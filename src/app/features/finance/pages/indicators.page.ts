@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Clock } from '@core/clock';
 import { formatMoney, formatNumber, formatPercent, formatYearMonth } from '@core/format';
+import { Activity } from '@core/models';
+import { activityFullLabel } from '@core/rules/activity-labels';
 import { Aggregate } from '@core/privacy';
 import { CONVERSION_REFERENCES } from '@core/rules/finance';
 import { BarChartComponent } from '@shared/ui/charts';
@@ -241,10 +244,10 @@ const CHANNEL_LABEL: Record<string, string> = {
                           <tbody>
                             @for (row of store.participation(); track row.activity.id) {
                               <tr>
-                                <th scope="row">{{ row.activity.title }}</th>
+                                <th scope="row">{{ activityLabel(row.activity) }}</th>
                                 <td class="col-num t-nowrap">{{ row.stat?.enrolled }}</td>
-                                <td class="col-num t-nowrap">{{ row.stat?.capacity }}</td>
-                                <td class="col-num t-nowrap">{{ percent(row.stat?.fillPercent ?? null) }}</td>
+                                <td class="col-num t-nowrap" data-role="capacity">{{ row.activity.kind === 'training' ? 'sem limite' : row.stat?.capacity }}</td>
+                                <td class="col-num t-nowrap" data-role="fill">{{ row.activity.kind === 'training' ? 'não se aplica' : percent(row.stat?.fillPercent ?? null) }}</td>
                                 <td class="col-num t-nowrap">{{ percent(row.stat?.attendancePercent ?? null) }}</td>
                               </tr>
                             }
@@ -254,7 +257,7 @@ const CHANNEL_LABEL: Record<string, string> = {
                       <app-formula>
                         Inscritos = quem está inscrito, presente ou faltou (lista de espera e cancelados
                         não contam). Presença = presentes ÷ inscritos × 100. Preenchimento = inscritos ÷
-                        vagas × 100.
+                        vagas × 100, só na terapia em grupo: a capacitação não tem limite de vagas.
                       </app-formula>
                     }
                   </app-card>
@@ -513,6 +516,7 @@ const CHANNEL_LABEL: Record<string, string> = {
 })
 export class IndicatorsPageComponent {
   protected readonly store = inject(IndicatorsStore);
+  private readonly clock = inject(Clock);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -609,6 +613,11 @@ export class IndicatorsPageComponent {
   // ===== Formatação =====
   protected agg(a: Aggregate<number>): string {
     return a.sufficient ? String(a.value) : a.shortLabel;
+  }
+
+  /** O nome do encontro: a terapia em grupo não tem tema, vale o nome composto com o dia e a hora. */
+  protected activityLabel(activity: Activity): string {
+    return activityFullLabel(activity, this.clock.now());
   }
 
   protected percent(value: number | null): string {

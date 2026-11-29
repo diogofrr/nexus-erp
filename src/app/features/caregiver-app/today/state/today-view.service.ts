@@ -192,10 +192,13 @@ export class TodayViewService {
 
   // ===== Para você =====
 
-  /** O serviço concluído mais recente que ainda não foi avaliado (RN-ARP-02). */
+  /**
+   * O serviço concluído mais recente que ainda não foi avaliado (RN-ARP-02). Só para quem tem a Rede: no plano Livre a
+   * avaliação não é pedida, nem com dado antigo guardado no navegador (rodada de 27/11/2026, AC-R27-125).
+   */
   readonly rate = computed<RateRequest | null>(() => {
     const id = this.ctx.caregiverId();
-    if (!id) {
+    if (!id || !this.ctx.canUse('network_search')) {
       return null;
     }
     const pending = this.db.serviceRequests

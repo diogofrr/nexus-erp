@@ -4,16 +4,46 @@
  * regra. Cada lado traduz o código devolvido na frase do seu público; a checagem de perfil fica na borda.
  *
  * - RN-REDE-18: só prestador ativo ou em monitoramento recebe pedido (suspenso e descredenciado não aparecem).
- * - RN-REDE-25 e 26: todos os planos consultam, comparam e pedem; o prestador responde pela equipe.
+ * - RN-REDE-25 e 26, ajustadas na rodada de 27/11/2026 (ponto 11): a Rede vale do Essencial em diante. O plano Livre não
+ *   busca, não pede e não avalia (`planHasNetwork`); o prestador responde pela equipe.
+ * - Queda para o Livre com pedido em andamento (resposta do líder ao PM): o pedido ainda sem resposta é cancelado com
+ *   motivo; o pedido já aceito fica como está, com a equipe; a avaliação pendente deixa de ser pedida.
  * - RN-LGPD-13 (suposição S-19 do UX): sem a cláusula de proteção de dados assinada, o prestador não recebe dados
  *   do usuário, então o pedido não sai pelo aplicativo.
  * - RN-ARP-02 e 16: duas notas inteiras de 1 a 5 (qualidade técnica e pontualidade com cordialidade), uma
  *   avaliação por serviço concluído, e o cuidador pode corrigir em até 7 dias.
  */
 import { compareDates } from '../clock/date-utils';
+import { PlanId } from '../models/plans';
 import { ISODate, Rating } from '../models/primitives';
 import { Provider, ProviderEvaluation, ServiceRequest } from '../models/network';
 import { isSearchable } from './arp';
+import { canUseFeature } from './plan-features';
+
+/** O plano tem a Rede (buscar, ver a ficha, comparar, ver os próprios pedidos e avaliar)? Do Essencial em diante. */
+export function planHasNetwork(planId: PlanId): boolean {
+  return canUseFeature(planId, 'network_search');
+}
+
+/** O plano pode pedir um serviço da rede? Do Essencial em diante (vale para o aplicativo e para o registro pela equipe). */
+export function planCanRequestService(planId: PlanId): boolean {
+  return canUseFeature(planId, 'request_service');
+}
+
+/** Frase do domínio quando o plano não tem a Rede. A tela do cuidador não a mostra (o app não anuncia o que o plano não inclui). */
+export const NETWORK_PLAN_BLOCKED = 'A rede credenciada faz parte dos planos Essencial, Cuida e Sustenta.';
+
+/** O motivo gravado no pedido sem resposta que é cancelado quando o plano passa a ser o Livre (visível à equipe). */
+export const PLAN_LOSS_CANCEL_REASON =
+  'Cancelado automaticamente: o plano passou a ser o Livre, que não inclui a rede credenciada.';
+
+/**
+ * Quando o plano deixa de ter a Rede, só o pedido ainda SEM resposta (`requested`) é cancelado. O pedido aceito fica
+ * como está (o serviço foi combinado entre a família e o profissional) e nada é apagado.
+ */
+export function isCancelledOnPlanLoss(status: ServiceRequest['status']): boolean {
+  return status === 'requested';
+}
 
 export type ServiceRequestProblem =
   | 'no_provider'

@@ -57,7 +57,9 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       const app = await bootCaregiverApp('cg_0002', { url: url('prv_01') });
       expect(app.root.querySelector('main h1')?.textContent?.trim()).toBe('Dra. Renata Sampaio');
       expect(norm(app.root.querySelector('[data-role="specialty"]')?.textContent)).toBe('Fisioterapia geriátrica · Uberlândia');
-      expect(mainText(app)).toContain('Em destaque');
+      // O selo vem do núcleo (`wellRatedLabel`): a Dra. Renata tem 4,83 em 12 avaliações.
+      expect(mainText(app)).toContain('Profissional bem avaliado');
+      expect(mainText(app)).not.toContain('Em destaque');
       expect(mainText(app)).toContain('Atende em casa');
       expect(norm(app.root.querySelector('[data-role="council"]')?.textContent)).toBe('Registro: CREFITO-MG 00001-F (fictício)');
       const count = app.db.providerEvaluations.count((e) => e.providerId === 'prv_01');
@@ -99,7 +101,7 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
     });
 
     it('o telefone do profissional aparece com Copiar número para todos os planos (AC-CG-126)', async () => {
-      for (const id of ['cg_0002', 'cg_0003']) {
+      for (const id of ['cg_0002', 'cg_0001']) {
         const app = await bootCaregiverApp(id, { url: url('prv_01') });
         expect(norm(app.root.querySelector('[data-role="phone-line"]')?.textContent)).toBe('Prefere falar direto com Dra. Renata Sampaio? (34) 90000-0501.');
         expect(byText(app, 'main button', 'Copiar número')).toBeDefined();
@@ -149,10 +151,18 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       expect(norm(essencial.root.querySelector('[data-role="conditions"]')?.textContent)).toContain('Horário prioritário');
     });
 
-    it('o plano Livre também tem o botão Pedir serviço, igual aos outros planos', async () => {
-      for (const id of ['cg_0003', 'cg_0004', 'cg_0002', 'cg_0001', 'cg_0027']) {
+    it('Essencial, Cuida e Sustenta têm o botão Pedir serviço; para o plano Livre a ficha não existe (AC-R27-124)', async () => {
+      for (const id of ['cg_0002', 'cg_0001', 'cg_0027']) {
         const app = await bootCaregiverApp(id, { url: url('prv_02') });
         expect(norm(requestButton(app)?.textContent)).toBe('Pedir serviço');
+        TestBed.resetTestingModule();
+      }
+      // O núcleo não entrega a ficha a quem está no Livre: sem nome, sem telefone e sem botão de pedir.
+      for (const id of ['cg_0003', 'cg_0004']) {
+        const app = await bootCaregiverApp(id, { url: url('prv_02') });
+        expect(requestButton(app)).toBeNull();
+        expect(mainText(app)).not.toContain('Clínica Movimento Vital');
+        expect(app.root.querySelector('[data-role="phone-line"]')).toBeNull();
         TestBed.resetTestingModule();
       }
     });
@@ -175,8 +185,8 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       expect(norm(sheet.querySelector('[data-role="send"]')?.textContent)).toBe('Enviar pedido');
     });
 
-    it('qualquer plano pede: o pedido nasce "enviado", aparece em Meus pedidos e leva a faixa com Ver meus pedidos', async () => {
-      for (const id of ['cg_0004', 'cg_0002']) {
+    it('quem tem a Rede pede: o pedido nasce "enviado", aparece em Meus pedidos e leva a faixa com Ver meus pedidos', async () => {
+      for (const id of ['cg_0027', 'cg_0002']) {
         const app = await bootCaregiverApp(id, { url: url('prv_01') });
         await click(app, requestButton(app));
         await fillAndSend(app, 'Fisioterapia duas vezes por semana', 'Em casa');
@@ -198,11 +208,11 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       }
     });
 
-    it('AC-CG-126: no Livre o pedido é igual ao dos outros planos e não leva condição especial nem nada além do essencial', async () => {
-      const app = await bootCaregiverApp('cg_0004', { url: url('prv_01') });
+    it('AC-CG-126: o pedido não leva condição especial nem nada além do essencial', async () => {
+      const app = await bootCaregiverApp('cg_0026', { url: url('prv_01') });
       await click(app, requestButton(app));
       await fillAndSend(app, 'Fisioterapia', 'No local do profissional');
-      const created = app.db.serviceRequests.find((r) => r.caregiverId === 'cg_0004' && r.providerId === 'prv_01' && r.status === 'requested');
+      const created = app.db.serviceRequests.find((r) => r.caregiverId === 'cg_0026' && r.providerId === 'prv_01' && r.status === 'requested');
       expect(Object.keys(created ?? {}).sort()).toEqual(
         ['caregiverId', 'createdAt', 'id', 'modality', 'need', 'providerId', 'requestedAt', 'specialty', 'status', 'updatedAt'].sort(),
       );
@@ -293,7 +303,8 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
 
   describe('pedido em andamento (AC-CG-129)', () => {
     it('mostra "Você já tem um pedido em andamento com este profissional." e Ver pedido, no lugar de Pedir serviço', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: url('prv_11') });
+      // O pedido enviado ao P11 (srq_0196) é da Ana (Cuida): ninguém do plano Livre tem pedido.
+      const app = await bootCaregiverApp('cg_0001', { url: url('prv_11') });
       expect(norm(app.root.querySelector('[data-role="already"]')?.textContent)).toContain('Você já tem um pedido em andamento com este profissional.');
       const link = byText(app, 'main a', 'Ver pedido');
       expect(link?.getAttribute('href')).toBe('/cuidador/rede/pedidos?pedido=srq_0196');
@@ -301,7 +312,7 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
     });
 
     it('depois de cancelar o pedido, o botão Pedir serviço volta', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: url('prv_11') });
+      const app = await bootCaregiverApp('cg_0001', { url: url('prv_11') });
       app.db.serviceRequests.update('srq_0196', { status: 'cancelled_by_user', reason: 'teste' });
       await settleCaregiver(app.fixture);
       expect(requestButton(app)).not.toBeNull();

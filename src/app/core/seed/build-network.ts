@@ -30,6 +30,8 @@ import {
 import { generateFictitiousPhone } from '../rules/validators';
 import { slugify } from './names';
 import { Rng } from './prng';
+import { DEMO_CAREGIVER_NUMBERS } from './build-caregiver-app';
+import { paidPlanOfCaregivers } from './plan-of';
 import { USER, caregiverId, providerId } from './refs';
 import { SeedState } from './state';
 
@@ -478,7 +480,13 @@ export function splitScores(sum: number, count: number, rng: Rng): number[] {
 export function buildNetwork(s: SeedState): void {
   const { ctx, c } = s;
   const rng = ctx.rng;
-  const allCaregivers = c.caregivers.map((cg) => cg.id);
+  // Rodada de 27/11/2026 (ponto 11): o plano Livre não tem Rede, então nenhum pedido e nenhuma avaliação é de cuidador do
+  // Livre. Quem pede são os assinantes (Essencial, Cuida e Sustenta) que não são pessoas de demonstração; os pedidos das
+  // pessoas de demonstração são fixados à mão (aqui e em `build-caregiver-app`). `rng.pick` consome um sorteio por chamada,
+  // qualquer que seja o tamanho da lista: a sequência do gerador, os totais (213 e 124) e as somas das notas não mudam.
+  const paidPlanOf = paidPlanOfCaregivers(c.subscriptions);
+  const demoCaregivers = new Set(DEMO_CAREGIVER_NUMBERS.map((n) => caregiverId(n)));
+  const allCaregivers = c.caregivers.map((cg) => cg.id).filter((id) => paidPlanOf.has(id) && !demoCaregivers.has(id));
   const monday = addDays(ctx.today, -((weekday(ctx.today) + 6) % 7));
 
   PROVIDER_DEFS.forEach((def) => {
@@ -769,7 +777,7 @@ export function buildNetwork(s: SeedState): void {
       const requestedAt = ctx.dt(-daysAgo, `${String(9 + (k % 6)).padStart(2, '0')}:00`);
       const caregiver =
         def.n === 11 && k === 0
-          ? caregiverId(3)
+          ? caregiverId(1)
           : def.n === 11 && k === 1
             ? caregiverId(27)
             : rng.pick(allCaregivers);

@@ -168,7 +168,7 @@ export class AssumptionsPageComponent {
     rows.push(
       this.row(
         'Protótipo',
-        'Capacidade padrão do grupo',
+        'Vagas padrão da turma de terapia em grupo',
         `${d.groupDefaultCapacity} vagas`,
         `${s.groupDefaultCapacity} vagas`,
       ),

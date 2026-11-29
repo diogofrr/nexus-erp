@@ -53,8 +53,9 @@ describe('Meus pedidos', () => {
       expect(norm(order(app, 'srq_0126')?.querySelector('.cg-meta')?.textContent)).toBe('Pedido em qua, 28/10 · Fisioterapia');
     });
 
-    it('João: um pedido em andamento e os anteriores recolhidos', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: URL });
+    it('Ana: um pedido em andamento e os anteriores recolhidos', async () => {
+      // O plano Livre não tem Rede (rodada de 27/11/2026): o histórico curto da semente é da Ana (Cuida).
+      const app = await bootCaregiverApp('cg_0001', { url: URL });
       expect(group(app, 'evaluate')).toBeNull();
       expect(norm(group(app, 'open')?.querySelector('h2')?.textContent)).toBe('Em andamento');
       expect(orderIds(group(app, 'open'))).toEqual(['srq_0196']);
@@ -63,12 +64,12 @@ describe('Meus pedidos', () => {
       expect(previous.tagName).toBe('DETAILS');
       expect(previous.open).toBe(false);
       expect(norm(previous.querySelector('summary')?.textContent)).toBe('Anteriores (2)');
-      expect(orderIds(previous).sort()).toEqual(['srq_0024', 'srq_0100']);
-      expect(statusOf(app, 'srq_0100')).toBe('Avaliado');
+      expect(orderIds(previous).sort()).toEqual(['srq_0019', 'srq_0085']);
+      expect(statusOf(app, 'srq_0085')).toBe('Avaliado');
     });
 
     it('nunca só cor: todo pedido tem ícone e texto na situação', async () => {
-      const app = await bootCaregiverApp('cg_0024', { url: URL });
+      const app = await bootCaregiverApp('cg_0001', { url: URL });
       const statuses = Array.from(app.root.querySelectorAll('main [data-role="status"]'));
       expect(statuses.length).toBeGreaterThan(1);
       statuses.forEach((s) => {
@@ -93,7 +94,7 @@ describe('Meus pedidos', () => {
 
   describe('cancelar o pedido (AC-CG-132)', () => {
     it('a folha diz o efeito antes; ao confirmar, o pedido vai a "Cancelado por você"', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: URL });
+      const app = await bootCaregiverApp('cg_0001', { url: URL });
       await click(app, order(app, 'srq_0196'));
       expect(norm(openSheet(app)?.querySelector('.cg-sheet__title')?.textContent)).toBe('Dr. Eduardo Falcão');
       await click(app, sheetButton(app, 'cancel'));
@@ -113,7 +114,7 @@ describe('Meus pedidos', () => {
     });
 
     it('também cancela o pedido aceito; Voltar não cancela nada', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: URL });
+      const app = await bootCaregiverApp('cg_0001', { url: URL });
       app.db.serviceRequests.update('srq_0196', { status: 'accepted', respondedAt: '2026-11-03T09:00:00-03:00' });
       await settleCaregiver(app.fixture);
       expect(statusOf(app, 'srq_0196')).toBe('Aceito');
@@ -129,9 +130,9 @@ describe('Meus pedidos', () => {
     });
 
     it('pedido concluído ou avaliado não tem Cancelar pedido', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: URL });
+      const app = await bootCaregiverApp('cg_0001', { url: URL });
       await click(app, app.root.querySelector('main details summary'));
-      await click(app, order(app, 'srq_0100'));
+      await click(app, order(app, 'srq_0085'));
       expect(sheetButton(app, 'cancel')).toBeNull();
     });
   });
@@ -231,10 +232,10 @@ describe('Meus pedidos', () => {
       expect(sheetButton(app, 'correct')).toBeNull();
     });
 
-    it('a avaliação antiga do seed (maio) já está fora do prazo', async () => {
+    it('a avaliação antiga do seed (setembro) já está fora do prazo', async () => {
       const app = await bootCaregiverApp('cg_0001', { url: URL });
       await click(app, app.root.querySelector('main details summary'));
-      await click(app, order(app, 'srq_0092'));
+      await click(app, order(app, 'srq_0019'));
       expect(sheetPart(app, 'editable')).toBe('Prazo de correção encerrado.');
       expect(sheetButton(app, 'correct')).toBeNull();
     });
@@ -243,6 +244,9 @@ describe('Meus pedidos', () => {
   describe('recusado pelo profissional (AC-CG-135)', () => {
     it('diz "O profissional não pôde atender." sem culpa e oferece "Ver outras opções de Nutrição"', async () => {
       const app = await bootCaregiverApp('cg_0024', { url: URL });
+      // O pedido recusado da semente é de um assinante que não é pessoa de demonstração: aqui ele passa à Lourdes.
+      app.db.serviceRequests.update('srq_0206', { caregiverId: 'cg_0024' });
+      await settleCaregiver(app.fixture);
       expect(statusOf(app, 'srq_0206')).toBe('O profissional não pôde atender');
       await click(app, app.root.querySelector('main details summary'));
       await click(app, order(app, 'srq_0206'));
@@ -257,6 +261,8 @@ describe('Meus pedidos', () => {
 
     it('o histórico mantém o nome do profissional que saiu da busca, sem levar à ficha e sem culpa', async () => {
       const app = await bootCaregiverApp('cg_0024', { url: URL });
+      app.db.serviceRequests.update('srq_0206', { caregiverId: 'cg_0024' });
+      await settleCaregiver(app.fixture);
       const row = order(app, 'srq_0206') as HTMLElement;
       expect(norm(row.querySelector('.cg-row__title')?.textContent)).toBe('Nutri Camila Rezende');
       expect(row.tagName).toBe('BUTTON');
@@ -276,7 +282,7 @@ describe('Meus pedidos', () => {
     });
 
     it('?avaliar= de um serviço que já foi avaliado, de outra pessoa ou inexistente não abre a avaliação', async () => {
-      const done = await bootCaregiverApp('cg_0003', { url: `${URL}?avaliar=srq_0100` });
+      const done = await bootCaregiverApp('cg_0001', { url: `${URL}?avaliar=srq_0085` });
       expect(norm(openSheet(done)?.querySelector('.cg-sheet__title')?.textContent)).not.toBe('Avaliar o serviço');
       TestBed.resetTestingModule();
       for (const id of ['srq_0126', 'nao-existe']) {
@@ -287,7 +293,7 @@ describe('Meus pedidos', () => {
     });
 
     it('?pedido=<pedido> abre o pedido (a ficha leva "Ver pedido" até aqui)', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: `${URL}?pedido=srq_0196` });
+      const app = await bootCaregiverApp('cg_0001', { url: `${URL}?pedido=srq_0196` });
       expect(norm(openSheet(app)?.querySelector('.cg-sheet__title')?.textContent)).toBe('Dr. Eduardo Falcão');
       expect(sheetText(app)).toContain('O que você pediu:');
       expect(sheetText(app)).toContain('Onde:');
@@ -297,7 +303,7 @@ describe('Meus pedidos', () => {
 
   describe('o que não aparece (AC-CG-136 e 138)', () => {
     it('nenhuma avaliação, nome ou comentário de outras pessoas e nenhum dado interno do profissional', async () => {
-      for (const id of ['cg_0001', 'cg_0003', 'cg_0008', 'cg_0024']) {
+      for (const id of ['cg_0001', 'cg_0027', 'cg_0008', 'cg_0024']) {
         const app = await bootCaregiverApp(id, { url: URL });
         for (const summary of Array.from(app.root.querySelectorAll('main details summary'))) {
           (summary as HTMLElement).click();
@@ -314,10 +320,10 @@ describe('Meus pedidos', () => {
     });
 
     it('a folha de um pedido avaliado mostra só a avaliação da própria pessoa', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: URL });
+      const app = await bootCaregiverApp('cg_0001', { url: URL });
       await click(app, app.root.querySelector('main details summary'));
-      await click(app, order(app, 'srq_0100'));
-      const evaluation = app.db.providerEvaluations.find((e) => e.serviceRequestId === 'srq_0100');
+      await click(app, order(app, 'srq_0085'));
+      const evaluation = app.db.providerEvaluations.find((e) => e.serviceRequestId === 'srq_0085');
       expect(sheetPart(app, 'evaluation')).toBe(
         `Você avaliou este serviço: ${evaluation?.technicalQuality} de 5 no serviço e ${evaluation?.punctualityCourtesy} de 5 na pontualidade e no atendimento.`,
       );

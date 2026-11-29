@@ -35,7 +35,7 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
 /**
  * Profissional (UX C14, `/cuidador/rede/profissional/:id`): a ficha e **Pedir serviço**, que vale para TODOS os planos (decisão
  * do líder sobre S-09; só as condições especiais são do Essencial em diante). Mostra nome, especialidade, cidade, registro,
- * "Atende em casa", "Em destaque", a nota (só com 5 avaliações ou mais), o aviso de que a Nexus organiza e o pagamento é direto,
+ * "Atende em casa", o selo de bem avaliado (texto do núcleo, `wellRatedLabel`), a nota (só com 5 avaliações ou mais), o aviso de que a Nexus organiza e o pagamento é direto,
  * as condições e o telefone do profissional com **Copiar número**. NÃO mostra faixa de monitoramento, taxa de recusa, comissão,
  * disponibilidade nem comentários de avaliação (S-18 e S-30). Profissional sem a cláusula de proteção de dados não recebe pedido
  * pelo app (S-19). Suspenso, descredenciado ou inexistente: "Não encontramos este profissional.", sem dizer se existe. O pedido
@@ -80,10 +80,10 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
           <app-cg-provider-avatar [name]="p.name" size="xl" />
           <div class="nx-who__text">
             <p class="nx-who__spec" data-role="specialty">{{ p.specialtyLabel }} · {{ p.city }}</p>
-            @if (p.homeCare || p.highlight) {
+            @if (p.homeCare || p.wellRated) {
               <p class="cg-tags">
-                @if (p.highlight) {
-                  <app-cg-seal tone="gold" icon="award">Em destaque</app-cg-seal>
+                @if (p.wellRatedLabel; as sealText) {
+                  <app-cg-seal tone="gold" icon="award" data-role="well-rated">{{ sealText }}</app-cg-seal>
                 }
                 @if (p.homeCare) {
                   <app-cg-seal tone="care" icon="house">Atende em casa</app-cg-seal>

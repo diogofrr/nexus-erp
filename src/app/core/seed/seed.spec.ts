@@ -76,7 +76,8 @@ describe('seed: contagens da seção 5.15', () => {
     expect(c.serviceRequests.filter((r) => r.status === 'evaluated')).toHaveLength(124);
     expect(c.providerEvaluations).toHaveLength(124);
     // docs/20: 9 encontros (5 capacitações e 4 terapias em grupo, com os estados de antes); a roda aberta saiu (v3).
-    expect(c.activities).toHaveLength(9);
+    // 9 de antes e as 4 turmas de terapia em grupo de quem não conduzia nenhuma visível (G12 a G15, ponto 1).
+    expect(c.activities).toHaveLength(13);
     expect(c.partners).toHaveLength(9);
     expect(c.corporateAccounts).toHaveLength(3);
     expect(c.messages).toHaveLength(28);
@@ -534,11 +535,15 @@ describe('seed: agenda e equipe (5.2)', () => {
     });
   });
 
-  it('20 anotações assinadas e 4 em rascunho; vagas: 12 abertas (4 prioritárias) e 3 bloqueadas', () => {
+  it('20 anotações assinadas e 4 em rascunho; vagas: 12 abertas (4 prioritárias) dos 4 de antes, 60 dos 3 que entraram e 3 bloqueadas', () => {
     expect(c.sessionNotes.filter((n) => n.status === 'signed')).toHaveLength(20);
     expect(c.sessionNotes.filter((n) => n.status === 'draft')).toHaveLength(4);
     const open = c.availabilitySlots.filter((x) => x.status === 'open');
-    expect(open).toHaveLength(12);
+    // João Eduardo, Maria José e Luzia Luzdalma (psy_0005 a psy_0007) têm 2 horários por dia útil nos próximos 14 dias.
+    const newcomers = new Set(['psy_0005', 'psy_0006', 'psy_0007']);
+    expect(open.filter((x) => !newcomers.has(x.psychologistId))).toHaveLength(12);
+    expect(open.filter((x) => newcomers.has(x.psychologistId))).toHaveLength(60);
+    expect(open).toHaveLength(72);
     expect(open.filter((x) => x.priorityOnly)).toHaveLength(4);
     expect(c.availabilitySlots.filter((x) => x.status === 'blocked')).toHaveLength(3);
     open.forEach((x) => expect(compareDates(x.date, TODAY)).toBeGreaterThan(0));
@@ -656,7 +661,7 @@ describe('seed: comunicação, grupos, parceiros e governança', () => {
     expect(compareDates(dateOf(rec(5).dueAt), TODAY)).toBeLessThan(0);
   });
 
-  it('encontros G1 a G11 sem G4 e G11 (docs/20): só dois tipos, lotado com lista de espera, terapia em andamento, rascunho, cancelado e cotas coerentes', () => {
+  it('encontros G1 a G15 sem G4 e G11 (docs/20): só dois tipos, terapia lotada com lista de espera, terapia em andamento, rascunho, cancelado e cotas coerentes', () => {
     const act = (n: number) => c.activities.find((a) => a.id === `act_${String(n).padStart(4, '0')}`)!;
     const enr = (n: number, status?: string) =>
       c.activityEnrollments.filter(
@@ -665,7 +670,8 @@ describe('seed: comunicação, grupos, parceiros e governança', () => {
     const kinds = c.activities.map((a) => a.kind);
     expect(new Set(kinds)).toEqual(new Set(['training', 'group_therapy']));
     expect(kinds.filter((k) => k === 'training')).toHaveLength(5);
-    expect(kinds.filter((k) => k === 'group_therapy')).toHaveLength(4);
+    // G1, G3, G7 e G8 e as turmas novas G12 a G15 (uma para cada psicólogo que não conduzia nenhuma visível).
+    expect(kinds.filter((k) => k === 'group_therapy')).toHaveLength(8);
     const live = (kind: string) => c.activities.filter((a) => a.kind === kind && ['open', 'full', 'in_progress'].includes(a.status));
     expect(live('training').length).toBeGreaterThanOrEqual(3);
     expect(live('group_therapy').length).toBeGreaterThanOrEqual(3);
@@ -686,8 +692,11 @@ describe('seed: comunicação, grupos, parceiros e governança', () => {
     expect(enr(5, 'absent')).toHaveLength(2);
     expect(act(6).status).toBe('cancelled');
     expect(act(7).status).toBe('draft');
-    expect(act(10)).toMatchObject({ kind: 'training', status: 'full' });
-    expect(enr(10, 'waitlist')).toHaveLength(2);
+    // AC-R27-98: capacitação não tem vagas nem lista de espera. A G10 fica aberta, com 12 inscritos avulsos e ninguém na fila.
+    expect(act(10)).toMatchObject({ kind: 'training', status: 'open' });
+    expect(act(10).capacity).toBeUndefined();
+    expect(enr(10, 'enrolled')).toHaveLength(12);
+    expect(enr(10, 'waitlist')).toHaveLength(0);
     expect(enr(10).every((e) => e.paid === true && e.priceCents === 8000)).toBe(true);
     // Terapia em grupo só com Cuida e Sustenta; Ana e Lourdes em terapia em grupo; João em nenhum encontro; Maria em capacitação incluída.
     const plans = new Map(c.subscriptions.map((s) => [s.caregiverId, s.planId] as const));
@@ -1030,7 +1039,7 @@ describe('seed: integridade, dados fictícios e determinismo', () => {
       expect(oc.messages).toHaveLength(28);
       expect(oc.accessLog).toHaveLength(80);
       expect(oc.zaritAssessments.filter((z) => z.status === 'completed')).toHaveLength(158);
-      expect(oc.availabilitySlots.filter((x) => x.status === 'open')).toHaveLength(12);
+      expect(oc.availabilitySlots.filter((x) => x.status === 'open')).toHaveLength(72);
       const a = oc.zaritAlerts.find((x) => x.id === ZARIT_ALERT.a)!;
       expect(a.deadlineAt).toBe(endOfDay(today));
       const now = toIsoDateTime(today, '09:00');

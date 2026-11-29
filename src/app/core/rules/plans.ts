@@ -20,9 +20,10 @@ const LIVRE_BENEFITS: BenefitKey[] = [
   'basic_organization',
   'agenda_reminders',
   'content',
-  'network_initial_access',
 ];
+/** O acesso à rede credenciada começa no Essencial (rodada de 27/11/2026: o plano Livre não tem Rede). */
 const ESSENCIAL_EXTRA: BenefitKey[] = [
+  'network_initial_access',
   'extended_organization',
   'card_discounts',
   'exclusive_content',
@@ -81,7 +82,7 @@ export const BENEFIT_LABELS: Readonly<Record<BenefitKey, string>> = {
   basic_organization: 'Organização básica',
   agenda_reminders: 'Agenda e lembretes',
   content: 'Conteúdos',
-  network_initial_access: 'Acesso inicial à rede',
+  network_initial_access: 'Acesso à rede credenciada',
   extended_organization: 'Organização ampliada',
   card_discounts: 'Descontos exclusivos do Cartão Nexus',
   exclusive_content: 'Conteúdos exclusivos',

@@ -6,20 +6,13 @@ import { Audited, Cents, ID, ISODateTime } from './primitives';
  * o antigo `open_circle` deixou de existir (migração v3, que apaga essas atividades e as inscrições delas).
  */
 export type ActivityKind = 'training' | 'group_therapy';
+/** `full` (lotada) só existe na terapia em grupo: a capacitação não tem vagas nem lista de espera (rodada de 27/11/2026). */
 export type ActivityStatus = 'draft' | 'open' | 'full' | 'in_progress' | 'finished' | 'cancelled';
 
-/** Temas dos grupos (RN-GRP-05). */
-export type GroupTheme =
-  | 'caregiver_burden'
-  | 'communication_with_elder'
-  | 'routine_organization'
-  | 'handling_difficult_situations'
-  | 'self_care'
-  | 'emotional_health'
-  | 'family_conflict_prevention'
-  | 'basic_care_guidance';
-
-/** Temas das capacitações (RN-GRP-06). */
+/**
+ * Temas das capacitações (RN-GRP-06). A terapia em grupo NÃO tem tema (rodada de 27/11/2026, ponto 8: RN-GRP-05 revogada
+ * para ela; o antigo tipo `GroupTheme` deixou de existir e a migração v5 tira o tema das terapias guardadas).
+ */
 export type TrainingTheme =
   | 'first_aid'
   | 'bed_bath_hygiene'
@@ -45,8 +38,13 @@ export interface ActivityMeeting {
 
 export interface Activity extends Audited {
   kind: ActivityKind;
+  /**
+   * Capacitação: o título dela. Terapia em grupo: sempre "Terapia em grupo" (`GROUP_THERAPY_TITLE`); o nome que a tela
+   * mostra vem de `activityName` (`core/rules/activity-labels.ts`): "Terapia em grupo com Marina Gomes".
+   */
   title: string;
-  theme: GroupTheme | TrainingTheme;
+  /** Só a capacitação tem tema (RN-GRP-06). Ausente na terapia em grupo. */
+  theme?: TrainingTheme;
   /** RN-GRP-16: orientação e psicoeducação, ou psicoterapia. */
   character: 'guidance' | 'psychotherapy';
   leaders: ActivityLeader[];
@@ -55,8 +53,11 @@ export interface Activity extends Audited {
   /** CRAS, UBS, associação de bairro... */
   partnerOrg?: string;
   meetings: ActivityMeeting[];
-  /** Padrão 12 (editável). */
-  capacity: number;
+  /**
+   * Vagas da turma de terapia em grupo (padrão 12, editável; lotada, abre lista de espera). Ausente na capacitação, que
+   * não tem vagas, lotação nem lista de espera (rodada de 27/11/2026, ponto 9). Leia por `seatLimitOf`.
+   */
+  capacity?: number;
   /**
    * Capacitação: o valor avulso DESTA capacitação (todos os encontros), definido pela equipe ao criar (decisão do dono,
    * 22/11/2026: não há valor fixo de capacitação). Ausente na terapia em grupo (o avulso dela é por encontro).
@@ -80,6 +81,7 @@ export interface ActivityEnrollment extends Audited {
   caregiverId?: ID;
   /** Participante externo (só em dado antigo; os encontros não aceitam mais): nome e e-mail mínimos. */
   external?: { name: string; email: string };
+  /** `waitlist` só existe em terapia em grupo (a capacitação não tem lista de espera). */
   status: 'enrolled' | 'waitlist' | 'attended' | 'absent' | 'cancelled';
   waitlistPosition?: number;
   /** Aceite do contrato de sigilo, com data e hora (RN-GRP-09). */

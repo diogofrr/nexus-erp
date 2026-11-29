@@ -14,7 +14,7 @@ import {
 import { Clock } from '../../../core/clock/clock.service';
 import { yearMonthOf } from '../../../core/clock/date-utils';
 import { ISODate, YearMonth } from '../../../core/models';
-import { AppointmentKind } from '../../../core/rules/care-agenda';
+import { APPOINTMENT_KINDS, APPOINTMENT_KIND_LABELS, AppointmentKind } from '../../../core/rules/care-agenda';
 import {
   CalendarCell,
   WEEKDAY_ABBREVIATIONS,
@@ -31,7 +31,10 @@ import {
 import { IconComponent } from '../../../shared/ui/display/icon.component';
 import { uniqueId } from '../../../shared/ui/util/ids';
 
-/** O tipo de um compromisso no calendário: os 4 do formulário mais a conversa do próprio cuidador ("Para você"). */
+/**
+ * O tipo de um compromisso no calendário: os tipos do formulário (núcleo, `APPOINTMENT_KINDS`: "Consulta ou compromisso",
+ * "Terapia" e os tipos de serviço da rede) mais a conversa do próprio cuidador ("Para você").
+ */
 export type CgCalendarKind = AppointmentKind | 'you';
 
 /** Um compromisso no calendário: só o dia e o tipo (o resto é da tela). */
@@ -41,14 +44,11 @@ export interface CgCalendarEvent {
 }
 
 /** Na ordem da legenda. Cada tipo tem cor e forma (nunca só a cor) e o nome escrito. */
-export const CG_CALENDAR_KINDS: readonly CgCalendarKind[] = ['medical', 'physio', 'psychological', 'you', 'other'];
+export const CG_CALENDAR_KINDS: readonly CgCalendarKind[] = [...APPOINTMENT_KINDS, 'you'];
 
 export const CG_CALENDAR_KIND_LABELS: Readonly<Record<CgCalendarKind, string>> = {
-  medical: 'Consulta',
-  physio: 'Fisioterapia',
-  psychological: 'Psicologia',
+  ...APPOINTMENT_KIND_LABELS,
   you: 'Para você',
-  other: 'Outro',
 };
 
 /**
@@ -129,11 +129,11 @@ interface DayView {
     .cg-cal__marks { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 0.125rem; min-height: 0.625rem; }
     .cg-cal__more { color: var(--cg-text-soft); font-size: calc(0.8125rem * min(var(--cg-zoom, 1), 1.1)); font-weight: var(--fw-semibold); line-height: 1; white-space: nowrap; }
     .cg-cal__mark { --mark: var(--cg-action); flex: none; box-sizing: border-box; display: inline-block; width: 0.625rem; height: 0.625rem; background: var(--mark); }
-    .cg-cal__mark[data-kind='medical'] { border-radius: 50%; }
-    .cg-cal__mark[data-kind='physio'] { --mark: var(--cg-ok-icon); border-radius: 2px; }
-    .cg-cal__mark[data-kind='psychological'] { --mark: var(--cg-soft-icon); border-radius: 2px; transform: rotate(45deg) scale(0.85); }
-    .cg-cal__mark[data-kind='you'] { --mark: var(--nx-gold-700); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-    .cg-cal__mark[data-kind='other'] { border: 2px solid var(--cg-border-control); border-radius: 50%; background: transparent; }
+    .cg-cal__mark { border: 2px solid var(--cg-border-control); border-radius: 2px; background: transparent; }
+    .cg-cal__mark[data-kind='appointment'] { border: 0; border-radius: 50%; background: var(--mark); }
+    .cg-cal__mark[data-kind='physiotherapy'] { --mark: var(--cg-ok-icon); border: 0; background: var(--mark); }
+    .cg-cal__mark[data-kind='therapy'] { --mark: var(--cg-soft-icon); border: 0; background: var(--mark); transform: rotate(45deg) scale(0.85); }
+    .cg-cal__mark[data-kind='you'] { --mark: var(--nx-gold-700); border: 0; background: var(--mark); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
     .cg-cal__legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.25rem 0 0; padding: 0.625rem 0.75rem 0.375rem; border-top: 1px solid var(--cg-border-subtle); color: var(--cg-text-soft); font-size: var(--cg-fs-small); list-style: none; }
     .cg-cal__legend li { display: inline-flex; align-items: center; gap: 0.375rem; }
     @container cg-cal (min-width: 28rem) { .cg-cal__title { flex: 1 1 0; min-width: 0; margin: 0; } }

@@ -379,7 +379,11 @@ describe('parâmetros (SCR-M15-03, AC-M15-06 e 07)', () => {
     const names = all('[data-plan] h3').map((h) => h.textContent?.trim());
     expect(names[0]).toContain('Nexus Livre');
     expect(names[3]).toContain('R$ 149,90');
-    expect(all('[data-plan="livre"] [data-role="benefits"] li')).toHaveLength(5);
+    // Rodada de 27/11/2026 (ponto 11): o acesso à rede saiu do Livre e começa no Essencial (AC-R27-136).
+    expect(all('[data-plan="livre"] [data-role="benefits"] li')).toHaveLength(4);
+    expect(all('[data-plan="livre"] [data-role="benefits"] li').map((li) => li.textContent?.trim())).not.toContain('Acesso à rede credenciada');
+    expect(all('[data-plan="essencial"] [data-role="benefits"] li').map((li) => li.textContent?.trim())).toContain('Acesso à rede credenciada');
+    expect(all('[data-plan="essencial"] [data-role="benefits"] li')).toHaveLength(9);
     expect(all('[data-plan="sustenta"] [data-role="benefits"] li')).toHaveLength(15);
     expect(discountInput('cuida').value).toBe('15');
   });
@@ -419,7 +423,7 @@ describe('parâmetros (SCR-M15-03, AC-M15-06 e 07)', () => {
     expect(q('.field__error')?.textContent).toContain('Informe o desconto.');
   });
 
-  it('capacidade do grupo, taxa de recusa, prazos e SLA são editáveis e valem na hora', async () => {
+  it('vagas padrão da turma de terapia, taxa de recusa, prazos e SLA são editáveis e valem na hora', async () => {
     app = await bootApp({ userId: 'u1', url: '/app/configuracoes/parametros' });
     const field = (label: string): HTMLInputElement => {
       const labelEl = all<HTMLLabelElement>('label.field__label').find(
@@ -427,7 +431,9 @@ describe('parâmetros (SCR-M15-03, AC-M15-06 e 07)', () => {
       );
       return app.root.querySelector<HTMLInputElement>(`#${labelEl?.htmlFor}`) as HTMLInputElement;
     };
-    typeInto(field('Capacidade padrão do grupo'), '20');
+    // AC-R27-105: a configuração diz que vale para a turma de terapia em grupo (a capacitação não tem limite de vagas).
+    expect(app.root.textContent).toContain('A capacitação não tem limite de vagas.');
+    typeInto(field('Vagas padrão da turma de terapia em grupo'), '20');
     typeInto(field('Limiar da taxa de recusa'), '35');
     typeInto(field('Prazo no WhatsApp'), '6');
     click(q('[data-role="save"]'));
@@ -654,7 +660,7 @@ describe('conteúdos, usuários, suposições e sobre', () => {
     const changed = all('[data-role="editable"] tbody tr[data-state="changed"]');
     expect(changed.map((r) => r.textContent?.replace(/\s+/g, ' '))).toEqual([
       expect.stringContaining('Desconto na sessão com psicólogo, plano Nexus Cuida15%25%Alterada'),
-      expect.stringContaining('Capacidade padrão do grupo12 vagas20 vagasAlterada'),
+      expect.stringContaining('Vagas padrão da turma de terapia em grupo12 vagas20 vagasAlterada'),
     ]);
     expect(all('[data-role="fixed"] tbody tr').length).toBeGreaterThanOrEqual(8);
   });

@@ -9,8 +9,9 @@ const TABLE: Readonly<Record<CaregiverFeature, readonly [boolean, boolean, boole
   organization: [true, true, true, true],
   agenda_reminders: [true, true, true, true],
   content: [true, true, true, true],
-  network_search: [true, true, true, true],
-  request_service: [true, true, true, true],
+  // Rodada de 27/11/2026 (ponto 11): o plano Livre não tem Rede.
+  network_search: [false, true, true, true],
+  request_service: [false, true, true, true],
   training_paid: [true, true, true, true],
   training_included: [false, true, true, true],
   group_therapy: [false, false, true, true],
@@ -32,10 +33,16 @@ describe('Acesso do cuidador por plano (docs/20, RN-PLN-01 a 08, RN-CRT-02, RN-R
     );
   });
 
-  it('capacitação avulsa e pedido de serviço valem para todos (S-09, docs/20)', () => {
-    PLAN_ORDER.forEach((plan) => {
-      expect(canUseFeature(plan, 'training_paid')).toBe(true);
-      expect(canUseFeature(plan, 'request_service')).toBe(true);
+  it('a capacitação avulsa vale para todos os planos (docs/20)', () => {
+    PLAN_ORDER.forEach((plan) => expect(canUseFeature(plan, 'training_paid')).toBe(true));
+  });
+
+  it('AC-R27-124: a busca na rede e o pedido de serviço são falsos no Livre e verdadeiros nos outros três planos', () => {
+    (['network_search', 'request_service'] as const).forEach((feature) => {
+      expect(canUseFeature('livre', feature)).toBe(false);
+      (['essencial', 'cuida', 'sustenta'] as const).forEach((plan) => expect(canUseFeature(plan, feature)).toBe(true));
+      expect(minimumPlanForFeature(feature)).toBe('essencial');
+      expect(featureAccess('livre', feature).allowed).toBe(false);
     });
   });
 

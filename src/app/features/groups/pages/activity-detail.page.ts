@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth';
+import { Clock } from '@core/clock';
 import { Database } from '@core/data';
 import { planIdOfCaregiver } from '@core/data/plan-lookup';
 import { formatDate, formatDateTime, formatMoney, formatPercent, formatTime } from '@core/format';
@@ -18,6 +19,7 @@ import {
   PlaceholderLineComponent,
 } from '@shared/ui';
 import { DialogService, PageContextService, ToastService } from '@shared/ui/overlay';
+import { activityName, activityScheduleLine, hasSeatLimit } from '@core/rules/activity-labels';
 import { EnrollDrawerComponent } from '../components/enroll-drawer.component';
 import {
   ACTIVITY_STATUS_VIEW,
@@ -26,7 +28,7 @@ import {
   KIND_LABELS,
   MODE_LABELS,
   NO_PROMISE_TEXT,
-  THEME_LABELS,
+  themeLabelOf,
 } from '../state/groups-labels';
 import { GroupsService } from '../state/groups.service';
 
@@ -60,7 +62,7 @@ interface ParticipantRow {
   template: `
     <div class="page stack stack--6">
       @if (activity(); as a) {
-        <app-page-header [title]="a.title" [description]="subtitle()">
+        <app-page-header [title]="name()" [description]="subtitle()">
           @if (canEnrollNow()) {
             <button type="button" class="btn btn--primary" (click)="enrollOpen.set(true)" data-role="enroll">
               <svg appIcon="user-check" size="sm"></svg>{{ isFull() ? 'Entrar na lista de espera' : 'Inscrever' }}
@@ -125,10 +127,16 @@ interface ParticipantRow {
         <section class="card card--pad stack stack--3" aria-labelledby="gd-info">
           <h2 id="gd-info" class="card__title">Dados da atividade</h2>
           <dl class="dl">
-            <dt>Tema</dt><dd>{{ themeText() }}</dd>
+            @if (a.kind === 'training') {
+              <dt>Tema</dt><dd data-role="theme">{{ themeText() }}</dd>
+            } @else if (scheduleLine(); as line) {
+              <dt>Dia e hora</dt><dd data-role="schedule-line">{{ line }}</dd>
+            }
             <dt>Modalidade</dt><dd>{{ modeText() }}</dd>
             <dt>Quem pode participar</dt><dd data-role="min-plan">{{ a.minPlan ? 'Planos Cuida e Sustenta' : a.kind === 'training' ? 'Todos os planos (incluída conforme o plano, senão avulsa)' : 'Todos, inclusive sem cadastro' }}</dd>
-            <dt>Vagas</dt><dd>{{ a.capacity }}</dd>
+            @if (seatLimit()) {
+              <dt>Vagas</dt><dd data-role="capacity">{{ a.capacity }}</dd>
+            }
             @if (a.kind === 'training' && a.priceCents) {
               <dt>Valor avulso</dt><dd data-role="price">{{ money(a.priceCents) }} (a capacitação inteira; incluída para quem tem no plano)</dd>
             }
@@ -152,9 +160,13 @@ interface ParticipantRow {
         </section>
 
         <app-kpi-strip aria-label="Indicadores da atividade">
-          <app-kpi label="Inscritos" [value]="stats().holders" [context]="'de ' + a.capacity + ' vagas'" data-role="kpi-enrolled" />
-          <app-kpi label="Lista de espera" [value]="stats().waitlisted" data-role="kpi-waitlist" />
-          <app-kpi label="Preenchimento" [value]="percent(stats().fillPercent)" data-role="kpi-fill" />
+          @if (seatLimit()) {
+            <app-kpi label="Inscritos" [value]="stats().holders" [context]="'de ' + a.capacity + ' vagas'" data-role="kpi-enrolled" />
+            <app-kpi label="Lista de espera" [value]="stats().waitlisted" data-role="kpi-waitlist" />
+            <app-kpi label="Preenchimento" [value]="percent(stats().fillPercent)" data-role="kpi-fill" />
+          } @else {
+            <app-kpi label="Inscritos" [value]="stats().holders" context="sem limite de vagas" data-role="kpi-enrolled" />
+          }
           <app-kpi label="Taxa de presença" [value]="stats().presencePercent === null ? 'n/d' : percent(stats().presencePercent)" [context]="stats().doneMeetings + ' encontros realizados'" data-role="kpi-presence" />
         </app-kpi-strip>
 
@@ -168,7 +180,7 @@ interface ParticipantRow {
           } @else if (canSeeList()) {
             <div class="table-wrap">
               <table class="table" data-role="enrolled-table">
-                <caption class="sr-only">Inscritos em {{ a.title }}</caption>
+                <caption class="sr-only">Inscritos em {{ name() }}</caption>
                 <thead>
                   <tr>
                     <th scope="col">Participante</th>
@@ -206,6 +218,7 @@ interface ParticipantRow {
           }
         </section>
 
+        @if (seatLimit()) {
         <section class="card card--pad stack stack--3" aria-labelledby="gd-waitlist" data-role="waitlist">
           <h2 id="gd-waitlist" class="card__title">Lista de espera</h2>
           @if (waitlist().length === 0) {
@@ -225,6 +238,7 @@ interface ParticipantRow {
             <p class="t-ui">{{ waitlist().length }} {{ waitlist().length === 1 ? 'pessoa' : 'pessoas' }} na lista de espera.</p>
           }
         </section>
+        }
 
         <section class="card card--pad stack stack--2" aria-labelledby="gd-contract" data-role="contract">
           <h2 id="gd-contract" class="card__title">Contrato de sigilo</h2>
@@ -256,6 +270,7 @@ interface ParticipantRow {
 export class ActivityDetailPageComponent {
   protected readonly money = formatMoney;
   private readonly db = inject(Database);
+  private readonly clock = inject(Clock);
   private readonly auth = inject(AuthService);
   private readonly svc = inject(GroupsService);
   private readonly membership = inject(GroupMembershipService);
@@ -272,7 +287,26 @@ export class ActivityDetailPageComponent {
   protected readonly status = computed(() => ACTIVITY_STATUS_VIEW[this.activity()?.status ?? 'draft']);
   protected readonly kindText = computed(() => KIND_LABELS[this.activity()?.kind ?? 'group_therapy']);
   protected readonly characterText = computed(() => CHARACTER_LABELS[this.activity()?.character ?? 'guidance']);
-  protected readonly themeText = computed(() => THEME_LABELS[this.activity()?.theme ?? 'self_care']);
+  /** O nome que a tela mostra: o título da capacitação ou "Terapia em grupo com {quem conduz}" (a terapia não tem tema). */
+  protected readonly name = computed(() => {
+    const a = this.activity();
+    return a ? activityName(a) : 'Atividade';
+  });
+  /** Só a capacitação tem tema. */
+  protected readonly themeText = computed(() => {
+    const a = this.activity();
+    return a ? themeLabelOf(a) : '';
+  });
+  /** A linha de dia e hora que distingue as turmas de terapia ("quartas às 16:00"). */
+  protected readonly scheduleLine = computed(() => {
+    const a = this.activity();
+    return a && a.kind === 'group_therapy' ? activityScheduleLine(a, this.clock.now()) : null;
+  });
+  /** Só a terapia em grupo tem vagas, lotação e lista de espera. */
+  protected readonly seatLimit = computed(() => {
+    const a = this.activity();
+    return !!a && hasSeatLimit(a);
+  });
   protected readonly modeText = computed(() => {
     const a = this.activity();
     if (!a) {
@@ -289,11 +323,11 @@ export class ActivityDetailPageComponent {
     const a = this.activity();
     return a
       ? this.svc.statsOf(a)
-      : { holders: 0, waitlisted: 0, capacity: 0, fillPercent: null, doneMeetings: 0, presences: 0, presencePercent: null };
+      : { holders: 0, waitlisted: 0, capacity: null, fillPercent: null, doneMeetings: 0, presences: 0, presencePercent: null };
   });
   protected readonly isFull = computed(() => {
     const a = this.activity();
-    return !!a && this.membership.acceptsEnrollment(a) && this.membership.seatsFree(a) === 0;
+    return !!a && this.membership.acceptsEnrollment(a) && this.membership.isFull(a);
   });
   protected readonly seatsText = computed(() => {
     const a = this.activity();
@@ -301,9 +335,12 @@ export class ActivityDetailPageComponent {
       return '';
     }
     const s = this.stats();
+    if (s.capacity === null) {
+      return `${s.holders} ${s.holders === 1 ? 'inscrito' : 'inscritos'}`;
+    }
     return this.isFull()
-      ? `Lotado: ${s.holders} de ${a.capacity}${s.waitlisted > 0 ? `, ${s.waitlisted} na lista de espera` : ''}`
-      : `${s.holders} de ${a.capacity} vagas`;
+      ? `Lotado: ${s.holders} de ${s.capacity}${s.waitlisted > 0 ? `, ${s.waitlisted} na lista de espera` : ''}`
+      : `${s.holders} de ${s.capacity} vagas`;
   });
 
   protected readonly canManage = computed(() => {
@@ -365,14 +402,14 @@ export class ActivityDetailPageComponent {
   });
   protected readonly waitlist = computed<ParticipantRow[]>(() => {
     const a = this.activity();
-    return a ? this.membership.waitlist(a.id).map((e) => this.participant(e)) : [];
+    return a && hasSeatLimit(a) ? this.membership.waitlist(a.id).map((e) => this.participant(e)) : [];
   });
 
   constructor() {
     effect(() => {
       this.page.setCrumbs([
         { label: 'Grupos', link: '/app/grupos' },
-        { label: this.activity()?.title ?? 'Atividade' },
+        { label: this.name() },
       ]);
     });
     this.membership.reconcileAll();
@@ -429,10 +466,10 @@ export class ActivityDetailPageComponent {
     const promotedRow = preview ? this.participant(preview) : null;
     const { confirmed } = await this.dialogs.confirm({
       title: `Cancelar a inscrição de ${row.name}?`,
-      message: promotedRow ? undefined : 'A vaga volta a ficar aberta.',
+      message: promotedRow ? undefined : this.seatLimit() ? 'A vaga volta a ficar aberta.' : undefined,
       effects: promotedRow
         ? { keep: [`${promotedRow.name}, primeira da lista de espera, será promovida${this.isFull() ? ' e o grupo continua lotado' : ''}`] }
-        : { erase: ['a inscrição e o lugar na turma'] },
+        : { erase: [this.seatLimit() ? 'a inscrição e o lugar na turma' : 'a inscrição nesta capacitação'] },
       confirmLabel: 'Cancelar inscrição',
       cancelLabel: 'Voltar',
     });
@@ -456,10 +493,14 @@ export class ActivityDetailPageComponent {
       return;
     }
     const { confirmed } = await this.dialogs.confirm({
-      title: `Cancelar a atividade "${a.title}"?`,
+      title: `Cancelar a atividade "${this.name()}"?`,
       effects: {
         block: ['novas inscrições'],
-        erase: [`${this.stats().holders} inscrições e ${this.stats().waitlisted} na lista de espera`],
+        erase: [
+          this.seatLimit()
+            ? `${this.stats().holders} inscrições e ${this.stats().waitlisted} na lista de espera`
+            : `${this.stats().holders} inscrições`,
+        ],
         keep: ['o histórico da atividade e os encontros já realizados'],
       },
       irreversibleNote: 'Não dá para desfazer.',
@@ -483,7 +524,7 @@ export class ActivityDetailPageComponent {
       return;
     }
     const { confirmed } = await this.dialogs.confirm({
-      title: `Encerrar a atividade "${a.title}"?`,
+      title: `Encerrar a atividade "${this.name()}"?`,
       effects: { keep: ['a presença registrada em cada encontro'], block: ['novas presenças depois do encerramento'] },
       confirmLabel: 'Encerrar atividade',
       cancelLabel: 'Voltar',

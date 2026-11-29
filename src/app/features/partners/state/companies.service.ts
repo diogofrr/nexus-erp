@@ -4,6 +4,7 @@ import { AuthService } from '@core/auth';
 import { Clock, addMonths } from '@core/clock';
 import { Database } from '@core/data';
 import { GroupMembershipService } from '@core/groups';
+import { NetworkAccessService } from '@core/network';
 import type {
   BenefitCard,
   Caregiver,
@@ -82,6 +83,7 @@ export class CompaniesService {
   private readonly auth = inject(AuthService);
   private readonly audit = inject(AuditLogService);
   private readonly membership = inject(GroupMembershipService);
+  private readonly networkAccess = inject(NetworkAccessService);
 
   readonly accounts = this.db.corporateAccounts.all;
   readonly canWrite = computed(() => this.auth.can('partners_corporate', 'update'));
@@ -621,6 +623,8 @@ export class CompaniesService {
     this.db.caregivers.update(caregiverId, { corporateAccountId: undefined });
     // O plano caiu para o Livre: o M07 tira o cuidador das turmas futuras sem acesso (AC-M07-09).
     this.membership.reconcilePlanLoss(caregiverId);
+    // O Livre não tem Rede (rodada de 27/11/2026): os pedidos ainda sem resposta são cancelados com motivo.
+    this.networkAccess.reconcilePlanLoss(caregiverId);
   }
 
   private nextCardNumber(): string {

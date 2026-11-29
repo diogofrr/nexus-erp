@@ -15,6 +15,7 @@ import {
   PlanId,
 } from '@core/models';
 import { EnrollmentOffer, activityMinPlan, canAccessActivity, formatCentsBr, percentOf } from '@core/rules';
+import { GROUP_THERAPY_TITLE, hasSeatLimit, kindHasSeatLimit, seatLimitOf } from '@core/rules/activity-labels';
 import { isRoomBookable, roomBlockReason } from '@core/rules/rooms';
 import { DEFAULT_CONFIDENTIALITY, PROMISE_PATTERN, isThemeAllowed } from './groups-labels';
 
@@ -41,6 +42,7 @@ export interface EnrollCheck {
 export interface ActivityForm {
   id?: ID;
   kind: ActivityKind | null;
+  /** Só a capacitação tem título e tema. Na terapia em grupo os dois são ignorados: o título gravado é "Terapia em grupo". */
   title: string;
   theme: string;
   leaderType: 'psychologist' | 'provider' | 'guest';
@@ -50,6 +52,7 @@ export interface ActivityForm {
   mode: Activity['mode'] | null;
   roomId: ID;
   partnerOrg: string;
+  /** Só a terapia em grupo tem vagas (1 a 60). Na capacitação o valor é ignorado: ela não tem limite. */
   capacity: number | null;
   /** Capacitação: o valor avulso desta capacitação, em centavos (obrigatório; sem valor fixo). */
   priceCents: number | null;
@@ -60,8 +63,9 @@ export interface ActivityForm {
 export interface ActivityStats {
   holders: number;
   waitlisted: number;
-  capacity: number;
-  /** Inscritos ÷ vagas x 100 (RN-KPI-08, K28). */
+  /** Vagas da turma de terapia em grupo; `null` na capacitação, que não tem limite. */
+  capacity: number | null;
+  /** Inscritos ÷ vagas x 100 (RN-KPI-08, K28). `null` na capacitação (não se aplica). */
   fillPercent: number | null;
   doneMeetings: number;
   presences: number;
@@ -181,9 +185,9 @@ export class GroupsService {
     );
     return {
       holders: holders.length,
-      waitlisted: this.membership.waitlist(activity.id).length,
-      capacity: activity.capacity,
-      fillPercent: percentOf(holders.length, activity.capacity, 1),
+      waitlisted: hasSeatLimit(activity) ? this.membership.waitlist(activity.id).length : 0,
+      capacity: seatLimitOf(activity),
+      fillPercent: seatLimitOf(activity) === null ? null : percentOf(holders.length, seatLimitOf(activity) as number, 1),
       doneMeetings: done.length,
       presences,
       presencePercent: percentOf(presences, holders.length * done.length, 1),
@@ -269,15 +273,18 @@ export class GroupsService {
     } else {
       checks.push({ id: 'room', title: 'Sala acessível', state: 'na', text: 'Atividade on-line.' });
     }
+    // Capacitação não tem vagas nem lista de espera (rodada de 27/11/2026, ponto 9): a conferência diz que não há limite.
     const free = this.membership.seatsFree(activity);
     checks.push({
       id: 'seats',
       title: 'Vaga',
       state: 'ok',
       text:
-        free > 0
-          ? `${free} ${free === 1 ? 'vaga' : 'vagas'}.`
-          : `Lotado: a pessoa entra na posição ${this.membership.nextWaitlistPosition(activity.id)} da lista de espera. Se uma vaga abrir, a promoção é automática.`,
+        free === null
+          ? 'Capacitação não tem limite de vagas.'
+          : free > 0
+            ? `${free} ${free === 1 ? 'vaga' : 'vagas'}.`
+            : `Lotado: a pessoa entra na posição ${this.membership.nextWaitlistPosition(activity.id)} da lista de espera. Se uma vaga abrir, a promoção é automática.`,
     });
     const duplicate = this.isEnrolled(activity.id, who);
     checks.push({
@@ -348,7 +355,7 @@ export class GroupsService {
       });
       return { ok: false, errors: unique };
     }
-    const full = this.membership.seatsFree(activity) === 0;
+    const full = this.membership.isFull(activity);
     const offer = input.caregiverId && !input.external ? this.membership.offerFor(activity, input.caregiverId) : null;
     const enrollment = this.db.activityEnrollments.create({
       activityId: activity.id,
@@ -391,7 +398,9 @@ export class GroupsService {
     if (!enrollment || enrollment.status !== 'enrolled') {
       return undefined;
     }
-    return this.membership.waitlist(enrollment.activityId)[0];
+    const activity = this.db.activities.get(enrollment.activityId);
+    // Capacitação não tem fila: ninguém é promovido quando alguém sai.
+    return activity && hasSeatLimit(activity) ? this.membership.waitlist(enrollment.activityId)[0] : undefined;
   }
 
   // ===== Criar, editar, publicar =====
@@ -421,8 +430,8 @@ export class GroupsService {
     return {
       id: activity.id,
       kind: activity.kind,
-      title: activity.title,
-      theme: activity.theme,
+      title: activity.kind === 'training' ? activity.title : '',
+      theme: activity.kind === 'training' ? (activity.theme ?? '') : '',
       leaderType: leader?.type ?? 'guest',
       leaderId: leader?.id ?? '',
       guestName: leader?.type === 'guest' ? leader.name : '',
@@ -430,7 +439,7 @@ export class GroupsService {
       mode: activity.mode,
       roomId: activity.roomId ?? '',
       partnerOrg: activity.partnerOrg ?? '',
-      capacity: activity.capacity,
+      capacity: seatLimitOf(activity) ?? this.db.settings.get().groupDefaultCapacity,
       priceCents: activity.priceCents ?? null,
       meetings: activity.meetings.map((m) => ({ date: m.startAt.slice(0, 10), start: m.startAt.slice(11, 16), end: m.endAt.slice(11, 16) })),
       confidentialityText: activity.confidentialityText,
@@ -446,13 +455,17 @@ export class GroupsService {
     if (!form.kind) {
       errors.push({ field: 'kind', message: 'Escolha o tipo da atividade.' });
     }
-    if (form.title.trim().length < 3) {
-      errors.push({ field: 'title', message: 'Informe o título da atividade.' });
-    } else if (PROMISE_PATTERN.test(form.title)) {
-      errors.push({ field: 'title', message: 'A divulgação não pode prometer resultado terapêutico. Reescreva o título.' });
-    }
-    if (form.kind && !isThemeAllowed(form.kind, form.theme)) {
-      errors.push({ field: 'theme', message: 'Escolha um dos temas da lista.' });
+    // Só a capacitação tem título e tema. A terapia em grupo não tem tema: o que vier no formulário é ignorado e o título
+    // gravado é sempre "Terapia em grupo" (rodada de 27/11/2026, ponto 8).
+    if (form.kind === 'training') {
+      if (form.title.trim().length < 3) {
+        errors.push({ field: 'title', message: 'Informe o título da atividade.' });
+      } else if (PROMISE_PATTERN.test(form.title)) {
+        errors.push({ field: 'title', message: 'A divulgação não pode prometer resultado terapêutico. Reescreva o título.' });
+      }
+      if (!isThemeAllowed(form.kind, form.theme)) {
+        errors.push({ field: 'theme', message: 'Escolha um dos temas da lista.' });
+      }
     }
     const leader = this.buildLeader(form, errors);
     if (!form.mode) {
@@ -466,7 +479,9 @@ export class GroupsService {
         errors.push({ field: 'room', message: roomBlockReason(room) ?? 'Sala indisponível.' });
       }
     }
-    if (form.capacity === null || !Number.isInteger(form.capacity) || form.capacity < 1 || form.capacity > 60) {
+    // Só a terapia em grupo tem vagas; a capacitação não tem limite (ponto 9) e o valor do formulário é ignorado.
+    const seats = form.kind && kindHasSeatLimit(form.kind);
+    if (seats && (form.capacity === null || !Number.isInteger(form.capacity) || form.capacity < 1 || form.capacity > 60)) {
       errors.push({ field: 'capacity', message: 'A capacidade deve ser de 1 a 60 vagas.' });
     }
     const price = form.priceCents ?? null;
@@ -497,12 +512,12 @@ export class GroupsService {
     const kind = form.kind;
     const base = {
       kind,
-      title: form.title.trim(),
-      theme: form.theme as Activity['theme'],
+      title: kind === 'training' ? form.title.trim() : GROUP_THERAPY_TITLE,
+      ...(kind === 'training' ? { theme: form.theme as NonNullable<Activity['theme']> } : {}),
       character: kind === 'group_therapy' ? ('psychotherapy' as const) : ('guidance' as const),
       leaders: [leader],
       mode: form.mode,
-      capacity: form.capacity as number,
+      ...(kindHasSeatLimit(kind) ? { capacity: form.capacity as number } : {}),
       minPlan: activityMinPlan(kind),
       // docs/20: a terapia em grupo não exige mais a indicação do psicólogo (o plano decide).
       requiresEligibility: false,
@@ -527,8 +542,11 @@ export class GroupsService {
       activity = this.db.activities.update(existing.id, {
         ...base,
         ...(form.mode === 'online' ? { roomId: undefined } : {}),
-        // Só a capacitação tem valor avulso próprio: ao virar terapia em grupo, o valor antigo sai.
-        ...(kind !== 'training' ? { priceCents: undefined } : {}),
+        // Só a capacitação tem valor avulso próprio e tema: ao virar terapia em grupo, os dois saem.
+        ...(kind !== 'training' ? { priceCents: undefined, theme: undefined } : {}),
+        // Só a terapia em grupo tem vagas: ao virar capacitação, as vagas saem e ela deixa de estar lotada.
+        ...(!kindHasSeatLimit(kind) ? { capacity: undefined } : {}),
+        ...(!kindHasSeatLimit(kind) && existing.status === 'full' ? { status: 'open' as const } : {}),
         meetings: toMeetings(existing.id, existing.meetings),
         ...(publish && existing.status === 'draft' ? { status: 'open' as const } : {}),
       });

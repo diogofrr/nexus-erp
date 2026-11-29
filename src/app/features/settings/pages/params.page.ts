@@ -56,12 +56,12 @@ const SECTIONS: readonly { title: string; fields: readonly FieldDef[] }[] = [
     fields: [
       {
         key: 'groupDefaultCapacity',
-        label: 'Capacidade padrão do grupo',
-        noun: 'a capacidade do grupo',
+        label: 'Vagas padrão da turma de terapia em grupo',
+        noun: 'as vagas padrão da turma de terapia em grupo',
         unit: 'vagas',
         min: 1,
         max: 100,
-        hint: 'Vale para novas atividades; cada uma pode ter a sua.',
+        hint: 'Vale para novas turmas de terapia em grupo; cada uma pode ter as suas. A capacitação não tem limite de vagas.',
       },
     ],
   },

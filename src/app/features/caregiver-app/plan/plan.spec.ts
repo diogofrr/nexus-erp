@@ -304,7 +304,7 @@ describe('Área plan (Meu plano)', () => {
       await choose(app, 'essencial');
       expect(openSheet(app)?.querySelector('.cg-sheet__title')?.textContent?.trim()).toBe('Mudar para o Essencial no fim do ciclo?');
       expect(paragraphs(openSheet(app)?.querySelector('[data-role="effect"]'))).toBe(
-        'Vale no fim do ciclo, em 06/11/2026. Até lá, o Cuida continua, inclusive a terapia em grupo. Você sai das turmas de terapia em grupo que começam depois dessa data: Sobrecarga e autocuidado (07/11). As turmas em andamento continuam até o fim do ciclo. Se mudar de ideia, é só mudar de plano de novo.',
+        'Vale no fim do ciclo, em 06/11/2026. Até lá, o Cuida continua, inclusive a terapia em grupo. Você sai das turmas de terapia em grupo que começam depois dessa data: Terapia em grupo com Jessica Rosa (07/11). As turmas em andamento continuam até o fim do ciclo. Se mudar de ideia, é só mudar de plano de novo.',
       );
       expect(norm(confirmButton(app)?.textContent)).toBe('Agendar mudança para o Essencial');
       await click(app, confirmButton(app));

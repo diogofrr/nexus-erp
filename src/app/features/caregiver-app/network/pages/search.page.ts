@@ -62,7 +62,7 @@ interface CompareRow {
  * Buscar profissionais e serviços (UX C13, `/cuidador/rede/buscar`). O campo "Buscar pelo nome" (o texto NUNCA vai para a URL,
  * AC-CG-122), as 10 necessidades em botões de 56 px (`?categoria=`) e a lista em cartões. Sempre MAIS DE UMA opção quando
  * existir; se só há uma, "Única opção disponível no momento." e ela não some; se não há nenhuma, "Nenhuma opção em ... por
- * enquanto" com **Falar com a gente** (RN-REDE-10). A ordem é "em destaque primeiro, depois ordem alfabética" (S-08): o destaque
+ * enquanto" com **Falar com a gente** (RN-REDE-10). A ordem é "com o selo de bem avaliado primeiro, depois ordem alfabética" (S-08): o selo
  * nunca tira ninguém da lista e nenhum texto diz "recomendado" (RN-REDE-19, RN-ATD-13). A nota só aparece com 5 avaliações ou
  * mais. NUNCA aparecem suspenso, descredenciado ou candidato, nem faixa de monitoramento, "risco de saída", taxa de recusa ou
  * comissão (RN-REDE-18 e 30): o núcleo só entrega a ficha pública. "Só quem atende em casa" filtra; "Comparar" põe 2 ou 3 lado a
@@ -199,13 +199,13 @@ interface CompareRow {
                     </h3>
                   </div>
                   <p class="cg-meta">{{ p.specialtyLabel }} · {{ p.city }}</p>
-                  @if (p.homeCare || p.highlight) {
+                  @if (p.homeCare || p.wellRated) {
                     <p class="cg-tags">
                       @if (p.homeCare) {
                         <app-badge variant="info" icon="house">Atende em casa</app-badge>
                       }
-                      @if (p.highlight) {
-                        <app-badge variant="success" icon="award">Em destaque</app-badge>
+                      @if (p.wellRatedLabel; as sealText) {
+                        <app-badge variant="success" icon="award" data-role="well-rated">{{ sealText }}</app-badge>
                       }
                     </p>
                   }

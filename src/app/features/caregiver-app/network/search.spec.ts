@@ -173,17 +173,19 @@ describe('Buscar profissionais e serviços', () => {
   });
 
   describe('a ordem (AC-CG-119)', () => {
-    it('em destaque primeiro e os demais em ordem alfabética, sem tirar ninguém e sem dizer "recomendado"', async () => {
+    it('com o selo de bem avaliado primeiro e os demais em ordem alfabética, sem tirar ninguém e sem dizer "recomendado" (AC-R27-62)', async () => {
       const app = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=physiotherapy` });
+      // O selo (média de 4,7 ou mais em 10 avaliações ou mais) vai a P11 e P01; a Clínica Movimento Vital (4,61 em 9) não leva.
       expect(names(app)).toEqual([
-        'Clínica Movimento Vital',
         'Dr. Eduardo Falcão',
         'Dra. Renata Sampaio',
+        'Clínica Movimento Vital',
         'Dra. Sônia Peixoto',
         'Fisio em Casa Uberlândia',
       ]);
-      const highlighted = Array.from(app.root.querySelectorAll('main [data-role="result"]')).map((r) => norm(r.textContent).includes('Em destaque'));
-      expect(highlighted).toEqual([true, true, true, false, false]);
+      const highlighted = Array.from(app.root.querySelectorAll('main [data-role="result"]')).map((r) => norm(r.textContent).includes('Profissional bem avaliado'));
+      expect(highlighted).toEqual([true, true, false, false, false]);
+      expect(mainText(app)).not.toContain('Em destaque');
       expect(mainText(app).toLowerCase()).not.toMatch(/recomend|indicad|melhor|escolha da nexus/);
     });
   });
@@ -202,12 +204,13 @@ describe('Buscar profissionais e serviços', () => {
   });
 
   describe('o cartão de resultado', () => {
-    it('mostra nome, especialidade e cidade, "Atende em casa" e "Em destaque"; o cartão inteiro abre a ficha', async () => {
+    it('mostra nome, especialidade e cidade, "Atende em casa" e o selo de bem avaliado; o cartão inteiro abre a ficha', async () => {
       const app = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=physiotherapy` });
       const card = result(app, 'Dra. Renata Sampaio') as HTMLElement;
       expect(norm(card.querySelector('.cg-meta')?.textContent)).toBe('Fisioterapia geriátrica · Uberlândia');
       expect(norm(card.textContent)).toContain('Atende em casa');
-      expect(norm(card.textContent)).toContain('Em destaque');
+      expect(norm(card.textContent)).toContain('Profissional bem avaliado');
+      expect(norm(card.querySelector('[data-role="well-rated"]')?.textContent)).toBe('Profissional bem avaliado');
       expect(card.querySelector('a.nx-result__link')?.getAttribute('href')).toBe('/cuidador/rede/profissional/prv_01');
       // Um só link por cartão: a caixa "Comparar" não fica dentro dele.
       expect(card.querySelectorAll('a').length).toBe(1);
@@ -227,7 +230,8 @@ describe('Buscar profissionais e serviços', () => {
       const app = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=physiotherapy` });
       await click(app, compareBoxes(app)[0]);
       expect(app.root.querySelector('[data-role="compare"]')).toBeNull();
-      await click(app, compareBoxes(app)[1]);
+      // A primeira e a terceira da lista: Dr. Eduardo Falcão e Clínica Movimento Vital (nenhuma das duas atende em casa).
+      await click(app, compareBoxes(app)[2]);
       const bar = app.root.querySelector('[data-role="compare"]') as HTMLElement;
       expect(norm(bar.textContent)).toBe('Comparar escolhidos (2)');
       await click(app, bar);
@@ -235,7 +239,7 @@ describe('Buscar profissionais e serviços', () => {
       expect(norm(sheet.querySelector('.cg-sheet__title')?.textContent)).toBe('Lado a lado');
       // CXC-012: uma tabela curta; só entram as linhas em que as opções são diferentes, e o que é igual vem uma vez só.
       const names = Array.from(sheet.querySelectorAll('[data-role="compare-name"]')).map((n) => norm(n.textContent));
-      expect(names).toEqual(['Clínica Movimento Vital', 'Dr. Eduardo Falcão']);
+      expect(names).toEqual(['Dr. Eduardo Falcão', 'Clínica Movimento Vital']);
       const changing = Array.from(sheet.querySelectorAll('[data-role="compare-row"]')).map((r) => norm(r.querySelector('th')?.textContent));
       const same = Array.from(sheet.querySelectorAll('[data-role="compare-same"] li')).map((li) => norm(li.textContent));
       expect(changing.length + same.length).toBe(3);
@@ -250,7 +254,7 @@ describe('Buscar profissionais e serviços', () => {
       expect(same).toContain('Atende em casa: Não');
       expect(norm(sheet.querySelector('[data-role="compare-same"] h3')?.textContent)).toBe('Igual nas duas opções');
       const links = Array.from(sheet.querySelectorAll('[data-role="compare-links"] a'));
-      expect(links.map((a) => norm(a.textContent))).toEqual(['Ver ficha de Clínica Movimento Vital', 'Ver ficha de Dr. Eduardo Falcão']);
+      expect(links.map((a) => norm(a.textContent))).toEqual(['Ver ficha de Dr. Eduardo Falcão', 'Ver ficha de Clínica Movimento Vital']);
     });
 
     it('com 3 marcadas, as outras caixas ficam sem uso com o motivo escrito', async () => {
@@ -266,15 +270,12 @@ describe('Buscar profissionais e serviços', () => {
       expect(app.root.querySelector('[data-role="compare-limit"]')).toBeNull();
     });
 
-    it('AC-CG-123: no Livre compara sem a linha de condições (nada de "a partir do plano"); do Essencial em diante mostra as condições', async () => {
+    it('AC-CG-123: do Essencial em diante a comparação mostra as condições; para o Livre a busca não traz ninguém (AC-R27-124)', async () => {
+      // O plano Livre não tem Rede: o núcleo devolve a busca vazia, então não há resultado nem caixa de comparar.
       const joao = await bootCaregiverApp('cg_0003', { url: `${URL}?categoria=physiotherapy` });
-      await click(joao, compareBoxes(joao)[0]);
-      await click(joao, compareBoxes(joao)[1]);
-      await click(joao, joao.root.querySelector('[data-role="compare"]'));
-      const joaoText = norm(openSheet(joao)?.textContent);
-      expect(joaoText).not.toMatch(/a partir do plano|Condições|Essencial|plano/i);
-      expect(joaoText).not.toContain('Horário prioritário');
-      expect(joaoText).toContain('Nota');
+      expect(names(joao)).toEqual([]);
+      expect(compareBoxes(joao)).toHaveLength(0);
+      expect(mainText(joao)).not.toMatch(/a partir do plano|Essencial|Dra\. Renata Sampaio/);
       TestBed.resetTestingModule();
       const maria = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=physiotherapy` });
       await click(maria, compareBoxes(maria)[0]);

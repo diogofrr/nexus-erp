@@ -114,7 +114,7 @@ describe('Calendário do kit do cuidador (app-cg-calendar)', () => {
     });
 
     it('sem nenhuma cor sozinha: nenhum texto com travessão, exclamação ou emoji', () => {
-      const f = mount({ events: [{ date: '2026-11-04', kind: 'medical' }] });
+      const f = mount({ events: [{ date: '2026-11-04', kind: 'appointment' }] });
       expect(text(root(f))).not.toMatch(/[\u2013\u2014!]/);
       expect(all(f, '[aria-label]').map((e) => e.getAttribute('aria-label')).join(' ')).not.toMatch(/[\u2013\u2014!]/);
     });
@@ -130,28 +130,41 @@ describe('Calendário do kit do cuidador (app-cg-calendar)', () => {
     it('um dia com compromisso diz quantos são e o nome de cada tipo, nunca só a cor', () => {
       const f = mount({
         events: [
-          { date: '2026-11-06', kind: 'medical' },
-          { date: '2026-11-06', kind: 'physio' },
+          { date: '2026-11-06', kind: 'appointment' },
+          { date: '2026-11-06', kind: 'physiotherapy' },
           { date: '2026-11-09', kind: 'you' },
         ],
       });
-      expect(day(f, '2026-11-06').getAttribute('aria-label')).toBe('6 de novembro, sexta-feira, 2 compromissos: Consulta e Fisioterapia');
+      expect(day(f, '2026-11-06').getAttribute('aria-label')).toBe('6 de novembro, sexta-feira, 2 compromissos: Consulta ou compromisso e Fisioterapia');
       expect(day(f, '2026-11-09').getAttribute('aria-label')).toBe('9 de novembro, segunda-feira, 1 compromisso: Para você');
       // As marcas são só desenho: o rótulo do botão é que fala.
       expect(day(f, '2026-11-06').querySelector('.cg-cal__marks')?.getAttribute('aria-hidden')).toBe('true');
     });
 
     it('a função do rótulo junta os tipos sem repetir, na ordem da legenda', () => {
-      expect(calendarDayLabel('2026-11-06', false, ['physio', 'medical', 'medical'])).toBe(
-        '6 de novembro, sexta-feira, 3 compromissos: Consulta e Fisioterapia',
+      expect(calendarDayLabel('2026-11-06', false, ['physiotherapy', 'appointment', 'appointment'])).toBe(
+        '6 de novembro, sexta-feira, 3 compromissos: Consulta ou compromisso e Fisioterapia',
       );
-      expect(calendarDayLabel('2026-11-04', true, ['you', 'other', 'psychological'])).toBe(
-        '4 de novembro, quarta-feira, hoje, 3 compromissos: Psicologia, Para você e Outro',
+      expect(calendarDayLabel('2026-11-04', true, ['you', 'pharmacy', 'therapy'])).toBe(
+        '4 de novembro, quarta-feira, hoje, 3 compromissos: Terapia, Farmácia e Para você',
       );
     });
 
     it('cada tipo tem o seu nome escrito', () => {
-      expect(CG_CALENDAR_KINDS.map((k) => CG_CALENDAR_KIND_LABELS[k])).toEqual(['Consulta', 'Fisioterapia', 'Psicologia', 'Para você', 'Outro']);
+      expect(CG_CALENDAR_KINDS.map((k) => CG_CALENDAR_KIND_LABELS[k])).toEqual([
+        'Consulta ou compromisso',
+        'Terapia',
+        'Fisioterapia',
+        'Cuidador(a)',
+        'Atendimento domiciliar',
+        'Enfermagem',
+        'Farmácia',
+        'Clínica',
+        'Nutrição',
+        'Advocacia',
+        'Serviço especializado',
+        'Para você',
+      ]);
     });
   });
 
@@ -159,13 +172,13 @@ describe('Calendário do kit do cuidador (app-cg-calendar)', () => {
     it('uma marca por compromisso, com o tipo em data-kind, na ordem dos compromissos', () => {
       const f = mount({
         events: [
-          { date: '2026-11-06', kind: 'physio' },
-          { date: '2026-11-06', kind: 'medical' },
+          { date: '2026-11-06', kind: 'physiotherapy' },
+          { date: '2026-11-06', kind: 'appointment' },
           { date: '2026-11-06', kind: 'you' },
         ],
       });
       const marks = day(f, '2026-11-06').querySelectorAll('.cg-cal__mark');
-      expect(Array.from(marks).map((m) => m.getAttribute('data-kind'))).toEqual(['physio', 'medical', 'you']);
+      expect(Array.from(marks).map((m) => m.getAttribute('data-kind'))).toEqual(['physiotherapy', 'appointment', 'you']);
       expect(day(f, '2026-11-06').classList.contains('has-events')).toBe(true);
       expect(day(f, '2026-11-07').classList.contains('has-events')).toBe(false);
       expect(day(f, '2026-11-07').querySelectorAll('.cg-cal__mark')).toHaveLength(0);
@@ -173,14 +186,14 @@ describe('Calendário do kit do cuidador (app-cg-calendar)', () => {
 
     it('passando de 3 compromissos mostra duas marcas e a contagem do que falta', () => {
       const f = mount({
-        events: Array.from({ length: 5 }, (_v, i) => ({ date: '2026-11-10', kind: (['medical', 'physio', 'other', 'other', 'you'] as const)[i] ?? 'other' })),
+        events: Array.from({ length: 5 }, (_v, i) => ({ date: '2026-11-10', kind: (['appointment', 'physiotherapy', 'pharmacy', 'pharmacy', 'you'] as const)[i] ?? 'pharmacy' })),
       });
       const cell = day(f, '2026-11-10');
       expect(cell.querySelectorAll('.cg-cal__mark')).toHaveLength(2);
       expect(text(cell.querySelector('.cg-cal__more'))).toBe('+3');
-      expect(cell.getAttribute('aria-label')).toBe('10 de novembro, terça-feira, 5 compromissos: Consulta, Fisioterapia, Para você e Outro');
+      expect(cell.getAttribute('aria-label')).toBe('10 de novembro, terça-feira, 5 compromissos: Consulta ou compromisso, Fisioterapia, Farmácia e Para você');
       // Exatamente 3: três marcas, sem contagem.
-      const three = mount({ events: [1, 2, 3].map(() => ({ date: '2026-11-10', kind: 'other' as const })) });
+      const three = mount({ events: [1, 2, 3].map(() => ({ date: '2026-11-10', kind: 'pharmacy' as const })) });
       expect(day(three, '2026-11-10').querySelectorAll('.cg-cal__mark')).toHaveLength(3);
       expect(day(three, '2026-11-10').querySelector('.cg-cal__more')).toBeNull();
     });
@@ -190,36 +203,36 @@ describe('Calendário do kit do cuidador (app-cg-calendar)', () => {
       expect(empty.nativeElement.querySelector('.cg-cal__legend')).toBeNull();
       const f = mount({
         events: [
-          { date: '2026-11-06', kind: 'other' },
-          { date: '2026-11-07', kind: 'medical' },
+          { date: '2026-11-06', kind: 'pharmacy' },
+          { date: '2026-11-07', kind: 'appointment' },
           { date: '2026-11-09', kind: 'you' },
         ],
       });
       const legend = root(f).querySelector('.cg-cal__legend');
       expect(legend?.getAttribute('aria-label')).toBe('Tipos de compromisso');
-      expect(all(f, '.cg-cal__legend li').map(text)).toEqual(['Consulta', 'Para você', 'Outro']);
-      expect(all(f, '.cg-cal__legend .cg-cal__mark').map((m) => m.getAttribute('data-kind'))).toEqual(['medical', 'you', 'other']);
+      expect(all(f, '.cg-cal__legend li').map(text)).toEqual(['Consulta ou compromisso', 'Farmácia', 'Para você']);
+      expect(all(f, '.cg-cal__legend .cg-cal__mark').map((m) => m.getAttribute('data-kind'))).toEqual(['appointment', 'pharmacy', 'you']);
     });
 
     it('compromisso de um mês longe não faz legenda neste mês', async () => {
-      const f = mount({ events: [{ date: '2027-03-10', kind: 'medical' }] });
+      const f = mount({ events: [{ date: '2027-03-10', kind: 'appointment' }] });
       expect(root(f).querySelector('.cg-cal__legend')).toBeNull();
       f.componentRef.setInput('selected', '2027-03-01');
       await settle(f);
-      expect(all(f, '.cg-cal__legend li').map(text)).toEqual(['Consulta']);
+      expect(all(f, '.cg-cal__legend li').map(text)).toEqual(['Consulta ou compromisso']);
     });
 
     it('um tipo que só entrou na contagem "+3" também consta na legenda', () => {
       const f = mount({
         events: [
-          { date: '2026-11-10', kind: 'medical' },
-          { date: '2026-11-10', kind: 'medical' },
-          { date: '2026-11-10', kind: 'medical' },
-          { date: '2026-11-10', kind: 'medical' },
-          { date: '2026-11-10', kind: 'physio' },
+          { date: '2026-11-10', kind: 'appointment' },
+          { date: '2026-11-10', kind: 'appointment' },
+          { date: '2026-11-10', kind: 'appointment' },
+          { date: '2026-11-10', kind: 'appointment' },
+          { date: '2026-11-10', kind: 'physiotherapy' },
         ],
       });
-      expect(all(f, '.cg-cal__legend li').map(text)).toEqual(['Consulta', 'Fisioterapia']);
+      expect(all(f, '.cg-cal__legend li').map(text)).toEqual(['Consulta ou compromisso', 'Fisioterapia']);
     });
   });
 

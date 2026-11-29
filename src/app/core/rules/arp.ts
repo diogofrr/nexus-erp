@@ -48,6 +48,43 @@ export const DOCUMENT_GRACE_DAYS = 30;
 /** O cuidador pode corrigir a própria avaliação em até 7 dias (RN-ARP-16). */
 export const EVALUATION_EDIT_DAYS = 7;
 
+/**
+ * Selo "bem avaliado" do aplicativo do cuidador (rodada de 27/11/2026, ponto 6; corte definido pelo líder na resposta ao
+ * PM): média de 4,7 ou mais em pelo menos 10 avaliações, com o prestador ativo. É mais apertado que a zona de excelência
+ * da equipe (RN-ARP-06, 4,5 com 5 avaliações), que NÃO muda: "melhores" não pode ser metade da lista.
+ */
+export const WELL_RATED_MIN_AVERAGE = 4.7;
+export const WELL_RATED_MIN_EVALUATIONS = 10;
+
+/** O texto do selo: pessoa física e empresa (clínica, farmácia) têm nomes diferentes. Sempre com ícone, nunca só cor. */
+export const WELL_RATED_LABELS: Readonly<Record<Provider['personType'], string>> = {
+  person: 'Profissional bem avaliado',
+  company: 'Parceiro bem avaliado',
+};
+
+/**
+ * O prestador leva o selo "bem avaliado"? Só ativo (em monitoramento não leva), com 10 avaliações ou mais e média
+ * (2 casas, meio para cima, RN-ARP-15) de 4,70 ou mais. `average` é a mesma média que a ficha mostra, para o selo e a
+ * nota nunca se contradizerem.
+ */
+export function isWellRated(status: ProviderStatus, average: number | null, evaluationCount: number): boolean {
+  return (
+    status === 'active' &&
+    average !== null &&
+    evaluationCount >= WELL_RATED_MIN_EVALUATIONS &&
+    average >= WELL_RATED_MIN_AVERAGE
+  );
+}
+
+/** O texto do selo deste prestador, ou `null` quando ele não leva o selo. */
+export function wellRatedLabel(
+  provider: Pick<Provider, 'status' | 'personType'>,
+  average: number | null,
+  evaluationCount: number,
+): string | null {
+  return isWellRated(provider.status, average, evaluationCount) ? WELL_RATED_LABELS[provider.personType] : null;
+}
+
 export const ARP_BAND_LABELS: Readonly<Record<ArpBand, string>> = {
   excellence: 'Excelência',
   alert: 'Alerta (monitoramento)',

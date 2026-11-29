@@ -147,6 +147,25 @@ describe('KPIs da rede, grupos e atendimento', () => {
     expect(stats[1]).toMatchObject({ enrolled: 0, attendancePercent: null, fillPercent: 0 });
   });
 
+  it('AC-R27-103: capacitação não tem vagas, então não tem preenchimento; inscritos e presença continuam', () => {
+    const stats = participationStats(
+      [
+        { id: 't1', kind: 'training' },
+        // Dado antigo: a capacitação ainda traz um número de vagas, que é ignorado.
+        { id: 't2', kind: 'training', capacity: 10 },
+        { id: 'g1', kind: 'group_therapy', capacity: 6 },
+      ],
+      [
+        ...new Array(13).fill({ activityId: 't1', status: 'enrolled' }),
+        { activityId: 't2', status: 'attended' },
+        ...new Array(3).fill({ activityId: 'g1', status: 'enrolled' }),
+      ],
+    );
+    expect(stats[0]).toMatchObject({ capacity: null, enrolled: 13, fillPercent: null });
+    expect(stats[1]).toMatchObject({ capacity: null, enrolled: 1, attendancePercent: 100, fillPercent: null });
+    expect(stats[2]).toMatchObject({ capacity: 6, enrolled: 3, fillPercent: 50 });
+  });
+
   it('reclamações do mês: recebidas, abertas, resolvidas e tempo até a primeira resposta (K29)', () => {
     const complaint = (
       openedAt: string,

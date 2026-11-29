@@ -69,7 +69,9 @@ describe('CaregiverContextService (o cuidador atual em signals)', () => {
     TestBed.resetTestingModule();
     const joao = boot('cg_0003').ctx;
     expect(joao.canUse('agenda_reminders')).toBe(true);
-    expect(joao.canUse('request_service')).toBe(true);
+    // Rodada de 27/11/2026 (ponto 11): o plano Livre não tem Rede.
+    expect(joao.canUse('request_service')).toBe(false);
+    expect(joao.canUse('network_search')).toBe(false);
     expect(joao.canUse('network_conditions')).toBe(false);
     expect(joao.canUse('card')).toBe(false);
     TestBed.resetTestingModule();

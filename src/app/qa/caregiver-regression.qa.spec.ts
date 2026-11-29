@@ -476,7 +476,9 @@ describe('QAC: plano', () => {
     expect(context.access('exclusive_content').allowed).toBe(false);
     expect(context.access('network_conditions').allowed).toBe(false);
     expect(context.access('individual_session').allowed).toBe(false);
-    expect(context.access('request_service').allowed).toBe(true);
+    // Rodada de 27/11/2026 (ponto 11): o plano Livre não tem Rede.
+    expect(context.access('request_service').allowed).toBe(false);
+    expect(context.access('network_search').allowed).toBe(false);
     ['groups', 'card', 'exclusive_content', 'network_conditions'].forEach((f) => {
       const reason = context.access(f as 'groups').reason ?? '';
       expect(reason).toMatch(/^Disponível a partir do plano (Essencial|Cuida)\.$/);
@@ -1052,7 +1054,7 @@ describe('QAC: limites das entradas de texto e de data', () => {
     const elderId = db.elders.find((e) => e.caregiverId === ANA)!.id;
     let accepted = 0;
     try {
-      TestBed.inject(AgendaService).add(elderId, { title: huge, kind: 'other', date: '2026-11-10', time: '10:00', place: '', reminder: true });
+      TestBed.inject(AgendaService).add(elderId, { title: huge, kind: 'appointment', date: '2026-11-10', time: '10:00', place: '', reminder: true });
       accepted += 1;
     } catch { /* recusar vale */ }
     try {

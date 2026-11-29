@@ -182,10 +182,9 @@ describe('SubscriptionService (RN-PLN-14, RN-CRT-02, 03, 11)', () => {
     expect(service.quote(sub, 'essencial').lostGroups).toEqual([]);
     const group = db.activities.create({
       kind: 'group_therapy',
-      title: 'Grupo de teste',
-      theme: 'self_care',
+      title: 'Terapia em grupo',
       character: 'guidance',
-      leaders: [],
+      leaders: [{ type: 'psychologist', id: 'psy_0003', name: 'Marina Gomes' }],
       mode: 'online',
       meetings: [{ id: 'm1', startAt: '2026-12-01T18:00:00-03:00', endAt: '2026-12-01T19:00:00-03:00', done: false }],
       capacity: 1,
@@ -198,8 +197,9 @@ describe('SubscriptionService (RN-PLN-14, RN-CRT-02, 03, 11)', () => {
     const waiting = db.activityEnrollments.create({ activityId: group.id, caregiverId: 'cg_0030', status: 'waitlist', waitlistPosition: 1, attendance: [] });
     const quote = service.quote(sub, 'essencial');
     expect(quote.kind).toBe('downgrade');
-    expect(quote.lostGroups.map((g) => g.title)).toEqual(['Grupo de teste']);
-    expect(quote.effect).toContain('sai das turmas que começam depois dessa data: Grupo de teste (01/12/2026)');
+    // AC-R27-87: a turma perdida vem com o nome composto do núcleo (a terapia em grupo não tem tema).
+    expect(quote.lostGroups.map((g) => g.title)).toEqual(['Terapia em grupo com Marina Gomes']);
+    expect(quote.effect).toContain('sai das turmas que começam depois dessa data: Terapia em grupo com Marina Gomes (01/12/2026)');
     expect(quote.effect).toContain('As turmas em andamento continuam');
     service.changePlan(sub.id, 'essencial');
     clock.setSimulated(quote.effectiveAt, '12:00');
@@ -232,7 +232,6 @@ describe('SubscriptionService (RN-PLN-14, RN-CRT-02, 03, 11)', () => {
     const group = db.activities.create({
       kind: 'group_therapy',
       title: 'Grupo futuro',
-      theme: 'self_care',
       character: 'guidance',
       leaders: [],
       mode: 'online',

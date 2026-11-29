@@ -9,6 +9,7 @@ import { Database } from '@core/data';
 import { formatDate, formatDateTime } from '@core/format';
 import type { Caregiver, Dependency } from '@core/models';
 import { ConsentService } from '@core/privacy';
+import { APPOINTMENT_KIND_LABELS } from '@core/rules/care-agenda';
 import {
   BadgeComponent,
   CardComponent,
@@ -27,12 +28,8 @@ import { DrawerComponent, ToastService } from '@shared/ui/overlay';
 import { DEPENDENCY_HINTS, DEPENDENCY_LABELS } from '../state/caregiver-labels';
 import { CaregiverService } from '../state/caregiver.service';
 
-const APPOINTMENT_KINDS: Record<string, string> = {
-  medical: 'Consulta médica',
-  physio: 'Fisioterapia',
-  psychological: 'Atendimento psicológico',
-  other: 'Outro compromisso',
-};
+/** O nome de cada tipo de compromisso é o do núcleo, o mesmo que o cuidador vê (rodada de 27/11/2026, ponto 12). */
+const APPOINTMENT_KINDS: Readonly<Record<string, string>> = APPOINTMENT_KIND_LABELS;
 
 /**
  * Pessoa idosa e cuidados (SCR-M03-04): dados cadastrais, grau de dependência, condições de saúde,
