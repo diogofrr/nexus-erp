@@ -1,0 +1,1 @@
+var e=[{path:``,loadComponent:()=>import(`./chunk-BNjYw5Wk.js`).then(t=>t.GuideFirstStepsPage),data:{title:`Começando a cuidar`}},{path:`perguntas`,loadComponent:()=>import(`./chunk-BWnGb4qZ.js`).then(t=>t.GuideFaqPage),data:{title:`Perguntas frequentes`}}];export{e as ROUTES};
