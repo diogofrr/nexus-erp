@@ -50,10 +50,10 @@ describe('cotas mensais por plano (docs/20)', () => {
     expect(PLAN_QUOTAS.sustenta.networkDifferentiated).toBe(true);
   });
 
-  it('avulsos fixos: sessão R$ 120,00 e terapia em grupo R$ 60,00 por encontro; a capacitação não tem valor fixo', () => {
-    expect(SINGLE_PRICES_CENTS).toEqual({ individual_session: 12000, group_therapy: 6000 });
+  it('avulso fixo: só a sessão, R$ 120,00; a capacitação tem o seu valor e a terapia em grupo não é paga', () => {
+    expect(SINGLE_PRICES_CENTS).toEqual({ individual_session: 12000 });
     expect(Object.keys(SINGLE_PRICES_CENTS)).not.toContain('training');
-    expect(singlePriceText('group_therapy')).toBe('R$ 60,00 por encontro');
+    expect(Object.keys(SINGLE_PRICES_CENTS)).not.toContain('group_therapy');
     expect(singlePriceText('individual_session')).toBe('R$ 120,00 por sessão');
   });
 
@@ -87,13 +87,40 @@ describe('cotas mensais por plano (docs/20)', () => {
     expect(trainingQuota('sustenta', '2026-11', [enr('t1')], activities)).toEqual({ limit: 'all', used: 1, left: 'all' });
   });
 
-  it('a oferta da inscrição: terapia em grupo bloqueada no Livre e no Essencial, incluída na cota e avulsa além dela', () => {
+  it('a oferta da inscrição: terapia em grupo bloqueada no Livre e no Essencial; no Cuida, incluída e sem custo mesmo já estando em outra turma', () => {
     const g1 = act('g1', 'group_therapy', ['2026-11-07', '2026-11-21']);
     const g2 = act('g2', 'group_therapy', ['2026-11-10', '2026-11-24']);
     expect(enrollmentOffer('livre', g1, '2026-11', [], [g1]).kind).toBe('blocked');
     expect(enrollmentOffer('essencial', g1, '2026-11', [], [g1]).kind).toBe('blocked');
     expect(enrollmentOffer('cuida', g1, '2026-11', [], [g1, g2])).toMatchObject({ kind: 'included', priceCents: 0, meetings: 2 });
-    expect(enrollmentOffer('cuida', g2, '2026-11', [enr('g1')], [g1, g2])).toMatchObject({ kind: 'paid', priceCents: 12000 });
+    // Já na G1 (2 encontros em novembro), a G2 continua incluída: terapia em grupo nunca é paga (decisão do dono em 29/11/2026).
+    expect(enrollmentOffer('cuida', g2, '2026-11', [enr('g1')], [g1, g2])).toEqual({ kind: 'included', meetings: 2, priceCents: 0, usage: null, month: '2026-11' });
+  });
+
+  it('terapia em grupo nunca é paga: Cuida e Sustenta sempre incluída, valor 0 e sem contador, com qualquer número de inscrições; Livre e Essencial bloqueada', () => {
+    const groups = ['g1', 'g2', 'g3', 'g4'].map((id, i) => act(id, 'group_therapy', [`2026-11-0${i + 3}`, `2026-11-1${i + 3}`]));
+    const target = act('g9', 'group_therapy', ['2026-11-09', '2026-11-23']);
+    const activities = [...groups, target];
+    // Nenhuma, uma, duas e quatro turmas de terapia já em curso no mês (0, 2, 4 e 8 encontros): a oferta é sempre a mesma.
+    const scenarios = [0, 1, 2, 4].map((n) => groups.slice(0, n).map((g) => enr(g.id)));
+    (['cuida', 'sustenta'] as const).forEach((planId) => {
+      scenarios.forEach((enrollments) => {
+        const offer = enrollmentOffer(planId, target, '2026-11', enrollments, activities);
+        expect(offer, `${planId} com ${enrollments.length} turmas`).toEqual({ kind: 'included', meetings: 2, priceCents: 0, usage: null, month: '2026-11' });
+        expect(offer.kind, `${planId} com ${enrollments.length} turmas`).not.toBe('paid');
+      });
+    });
+    (['livre', 'essencial'] as const).forEach((planId) => {
+      scenarios.forEach((enrollments) => {
+        expect(enrollmentOffer(planId, target, '2026-11', enrollments, activities), `${planId} com ${enrollments.length} turmas`).toEqual({
+          kind: 'blocked',
+          meetings: 2,
+          priceCents: 0,
+          usage: null,
+          month: '2026-11',
+        });
+      });
+    });
   });
 
   it('a oferta da capacitação: Livre sempre avulsa; Essencial incluída até 2 encontros no mês; Cuida sempre incluída', () => {
@@ -109,7 +136,7 @@ describe('cotas mensais por plano (docs/20)', () => {
     expect(enrollmentOffer('cuida', t2, '2026-11', [enr('t1')], [t1, t2]).kind).toBe('included');
   });
 
-  it('a capacitação avulsa usa o valor dela, com qualquer número de encontros no mês; terapia em grupo segue por encontro', () => {
+  it('a capacitação avulsa usa o valor dela, com qualquer número de encontros no mês; a terapia em grupo não tem valor', () => {
     const three = act('t3', 'training', ['2026-11-05', '2026-11-12', '2026-11-19'], 7000);
     const crossing = act('t4', 'training', ['2026-11-26', '2026-12-03'], 6000);
     expect(enrollmentOffer('livre', three, '2026-11', [], [three])).toMatchObject({ kind: 'paid', meetings: 3, priceCents: 7000 });
@@ -118,7 +145,13 @@ describe('cotas mensais por plano (docs/20)', () => {
     expect(enrollmentOffer('livre', act('t5', 'training', ['2026-11-05']), '2026-11', [], []).priceCents).toBe(0);
     const g1 = act('g1', 'group_therapy', ['2026-11-07', '2026-11-21']);
     const g2 = act('g2', 'group_therapy', ['2026-11-10', '2026-11-24']);
-    expect(enrollmentOffer('cuida', g2, '2026-11', [enr('g1')], [g1, g2])).toMatchObject({ kind: 'paid', priceCents: 12000 });
+    // Só a capacitação pode ser avulsa: a terapia em grupo sai incluída e sem valor, mesmo com outra turma no mês.
+    expect(enrollmentOffer('cuida', g2, '2026-11', [enr('g1')], [g1, g2])).toMatchObject({ kind: 'included', priceCents: 0, usage: null });
+    // Um valor cadastrado por engano numa turma de terapia não vira cobrança.
+    expect(enrollmentOffer('sustenta', act('g3', 'group_therapy', ['2026-11-12'], 6000), '2026-11', [enr('g1')], [g1, g2])).toMatchObject({
+      kind: 'included',
+      priceCents: 0,
+    });
   });
 
   it('as frases: "Neste mês: 1 de 2 sessões usadas", "Incluída no seu plano (1 de 2 neste mês)", "2 sessões por mês"', () => {

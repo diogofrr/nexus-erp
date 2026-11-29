@@ -58,7 +58,7 @@ describe('textos de Grupos e capacitações (UX C10)', () => {
 
 describe('valor do encontro (docs/20)', () => {
   const base = { meetings: 2, month: '2026-11' } as const;
-  it('bloqueado não diz valor; capacitação incluída diz a cota; avulsa diz o valor DELA em qualquer plano', async () => {
+  it('bloqueado não diz valor; capacitação incluída diz a cota; avulsa diz o valor DELA em qualquer plano; terapia em grupo é só "Incluída no seu plano"', async () => {
     const { offerLine, paidDetail } = await import('./group-copy');
     expect(offerLine('group_therapy', { ...base, kind: 'blocked', priceCents: 0, usage: null }, 'livre')).toBeNull();
     expect(offerLine('training', { ...base, kind: 'included', priceCents: 0, usage: { limit: 'all', used: 0, left: 'all' } }, 'cuida')).toBe('Incluída no seu plano');
@@ -71,9 +71,16 @@ describe('valor do encontro (docs/20)', () => {
     expect(paidDetail('training', paid)).toBe(
       'Valor desta capacitação: R$ 45,00, com todos os encontros. O pagamento é combinado depois. No protótipo não há cobrança.',
     );
-    // A terapia em grupo continua por encontro do mês.
-    const therapy = { ...base, kind: 'paid' as const, priceCents: 12000, usage: { limit: 2, used: 2, left: 0 } };
-    expect(offerLine('group_therapy', therapy, 'cuida')).toBe('R$ 60,00 por encontro');
-    expect(paidDetail('group_therapy', therapy)).toContain('R$ 60,00 por encontro: R$ 120,00 por 2 encontros neste mês.');
+    // A terapia em grupo nunca é paga (decisão do dono em 29/11/2026): incluída, sem contador de cota e sem detalhe de valor.
+    const therapy = { ...base, kind: 'included' as const, priceCents: 0, usage: null };
+    expect(offerLine('group_therapy', therapy, 'cuida')).toBe('Incluída no seu plano');
+    expect(offerLine('group_therapy', therapy, 'sustenta')).toBe('Incluída no seu plano');
+    expect(paidDetail('group_therapy', therapy)).toBeNull();
+    // Uma oferta paga de terapia não existe mais; se chegasse uma, nenhum texto mostraria valor.
+    const stray = { ...base, kind: 'paid' as const, priceCents: 12000, usage: { limit: 2, used: 2, left: 0 } };
+    expect(offerLine('group_therapy', stray, 'cuida')).toBeNull();
+    expect(paidDetail('group_therapy', stray)).toBeNull();
+    // O detalhe de valor só existe na capacitação avulsa.
+    expect(paidDetail('training', { ...base, kind: 'included', priceCents: 0, usage: { limit: 'all', used: 0, left: 'all' } })).toBeNull();
   });
 });

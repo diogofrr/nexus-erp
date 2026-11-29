@@ -7,9 +7,10 @@
  *   Essencial em diante; benefícios diferenciados na rede só no Sustenta.
  * - **Cotas mensais não acumulam** (docs/20): o que não foi usado no mês não passa para o seguinte.
  * - Cancelamento com menos de 24 h consome a cota (RN-ATD-16): a sessão `no_show` continua contando.
- * - Avulsos (docs/20, suposições): sessão R$ 120,00; encontro de terapia em grupo R$ 60,00 (só Cuida e Sustenta, além da
- *   cota); capacitação pelo valor de cada uma (`Activity.priceCents`, definido pela equipe; sem valor fixo), para qualquer
- *   cadastrado, em qualquer plano. Pagamento simulado.
+ * - Avulsos (docs/20, suposições): sessão R$ 120,00; capacitação pelo valor de cada uma (`Activity.priceCents`, definido
+ *   pela equipe; sem valor fixo), para qualquer cadastrado, em qualquer plano. Pagamento simulado.
+ * - **Terapia em grupo nunca é paga** (decisão do dono em 29/11/2026): quem tem plano com terapia em grupo (Cuida e
+ *   Sustenta) participa sem custo; não existe encontro avulso. Só a capacitação pode ser avulsa.
  * - O desconto por plano na sessão (RN-ATD-05 antiga) deixou de existir: o que vale é a cota e o avulso.
  * - A cota de encontros conta os ENCONTROS do mês das atividades em que a pessoa está inscrita (não a inscrição): uma turma
  *   de terapia em grupo com dois encontros em novembro usa os 2 encontros da cota de novembro [suposição de protótipo].
@@ -82,19 +83,20 @@ export const PLAN_QUOTAS: Readonly<Record<PlanId, PlanQuotas>> = {
   },
 };
 
-/** O que tem valor avulso fixo. A capacitação não está aqui: cada uma tem o seu valor (`Activity.priceCents`). */
-export type SingleItemKind = 'individual_session' | 'group_therapy';
+/**
+ * O que tem valor avulso fixo: só a sessão individual. A capacitação tem o seu valor (`Activity.priceCents`) e a terapia em
+ * grupo não é paga.
+ */
+export type SingleItemKind = 'individual_session';
 
 /** Valores de referência dos avulsos, em centavos (docs/20, suposições; editáveis aqui). */
 export const SINGLE_PRICES_CENTS: Readonly<Record<SingleItemKind, Cents>> = {
   individual_session: 12000,
-  group_therapy: 6000,
 };
 
-/** "R$ 60,00 por encontro", "R$ 120,00 por sessão" (sem depender do módulo de formato: centavos inteiros). */
+/** "R$ 120,00 por sessão" (sem depender do módulo de formato: centavos inteiros). */
 export function singlePriceText(kind: SingleItemKind, prices: Readonly<Record<SingleItemKind, Cents>> = SINGLE_PRICES_CENTS): string {
-  const unit = kind === 'individual_session' ? 'sessão' : 'encontro';
-  return `${formatCentsBr(prices[kind])} por ${unit}`;
+  return `${formatCentsBr(prices[kind])} por sessão`;
 }
 
 /** "R$ 1.234,56" a partir de centavos (puro, sem o módulo de formato). */
@@ -195,20 +197,20 @@ export function trainingQuota(
 
 /** O que a inscrição vai custar e se consome cota, decidido ANTES de gravar (a tela mostra e o serviço confirma). */
 export interface EnrollmentOffer {
-  /** `blocked`: o plano não inclui o tipo (terapia em grupo no Livre e no Essencial). */
+  /** `blocked`: o plano não inclui o tipo (terapia em grupo no Livre e no Essencial). `paid`: só capacitação. */
   kind: 'included' | 'paid' | 'blocked';
   /** Encontros da atividade no mês de referência (o que a cota cobre ou o que se paga). */
   meetings: number;
   priceCents: Cents;
-  /** Cota do tipo no mês, antes desta inscrição (`null` quando não se aplica). */
+  /** Cota do tipo no mês, antes desta inscrição (`null` quando não se aplica: bloqueada e terapia em grupo). */
   usage: QuotaUsage | null;
   month: YearMonth;
 }
 
 /**
- * Decide a oferta de uma inscrição (docs/20): terapia em grupo só Cuida e Sustenta, dentro
- * da cota incluída, além dela avulsa a R$ 60,00 o encontro; capacitação incluída quando os encontros do mês cabem na cota,
- * senão avulsa pelo valor DESTA capacitação (qualquer plano). O mês de referência é o do próximo encontro da atividade.
+ * Decide a oferta de uma inscrição (docs/20): terapia em grupo só Cuida e Sustenta, SEMPRE incluída no plano e sem custo
+ * (não existe encontro avulso de terapia, decisão do dono em 29/11/2026); capacitação incluída quando os encontros do mês
+ * cabem na cota, senão avulsa pelo valor DESTA capacitação (qualquer plano). O mês de referência é o do próximo encontro.
  */
 export function enrollmentOffer(
   planId: PlanId,
@@ -216,17 +218,13 @@ export function enrollmentOffer(
   month: YearMonth,
   enrollments: readonly EnrollmentForQuota[],
   activities: readonly ActivityForQuota[],
-  prices: Readonly<Record<SingleItemKind, Cents>> = SINGLE_PRICES_CENTS,
 ): EnrollmentOffer {
   const meetings = meetingsInMonth(activity, month);
   if (activity.kind === 'group_therapy') {
     if (PLAN_QUOTAS[planId].groupTherapyPerMonth === 0) {
       return { kind: 'blocked', meetings, priceCents: 0, usage: null, month };
     }
-    const quota = groupTherapyQuota(planId, month, enrollments, activities);
-    return fits(quota, meetings)
-      ? { kind: 'included', meetings, priceCents: 0, usage: quota, month }
-      : { kind: 'paid', meetings, priceCents: meetings * prices.group_therapy, usage: quota, month };
+    return { kind: 'included', meetings, priceCents: 0, usage: null, month };
   }
   const quota = trainingQuota(planId, month, enrollments, activities);
   return fits(quota, meetings)

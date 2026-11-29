@@ -357,14 +357,17 @@ describe('Área groups (Encontros)', () => {
       expect(seen.some((t) => t.startsWith('cg_0003 act_0002') && t.includes('R$ 95,00'))).toBe(true);
     });
 
-    it('terapia em grupo dentro da cota: "Incluída no seu plano (2 de 2 neste mês)"; entra no grupo sem valor e consome a cota', async () => {
+    it('terapia em grupo: "Incluída no seu plano", sem contador de cota e sem valor; entra no grupo e grava incluída, sem custo', async () => {
       const app = await bootCaregiverApp('cg_0027', { url: URL });
-      // Elza sai da G3: a cota de terapia em grupo de novembro fica livre para a G8.
+      // Elza sai da G3: fica sem nenhuma turma de terapia em grupo e entra na G8.
       app.db.activityEnrollments.removeWhere((e) => e.caregiverId === 'cg_0027' && e.activityId === 'act_0003');
       await app.router.navigateByUrl(detail('act_0008'));
       await settleCaregiver(app.fixture);
-      expect(norm(app.root.querySelector('[data-role="offer"]')?.textContent)).toBe('Incluída no seu plano (2 de 2 neste mês)');
+      // Terapia em grupo nunca é paga (decisão do dono em 29/11/2026): a linha não traz "(2 de 2 neste mês)" nem valor.
+      expect(norm(app.root.querySelector('[data-role="offer"]')?.textContent)).toBe('Incluída no seu plano');
       await click(app, app.root.querySelector('[data-role="join"]'));
+      expect(openSheet(app)?.querySelector('[data-role="paid"]')).toBeNull();
+      expect(norm(openSheet(app)?.querySelector('[data-role="sheet-offer"]')?.textContent)).toBe('Incluída no seu plano.');
       await click(app, openSheet(app)?.querySelector('input[type="checkbox"]'));
       expect(openSheet(app)?.querySelector('[data-role="confirm-join"]')?.textContent?.trim()).toBe('Entrar no grupo');
       await click(app, openSheet(app)?.querySelector('[data-role="confirm-join"]'));
@@ -372,14 +375,31 @@ describe('Área groups (Encontros)', () => {
         status: 'enrolled',
         includedInPlan: true,
         paid: false,
+        priceCents: 0,
       });
     });
 
-    it('terapia em grupo além da cota: avulsa a R$ 60,00 o encontro (Ana já usou os 2 da G1)', async () => {
+    it('terapia em grupo sem custo mesmo já estando em outra turma: Ana (na G1, 2 encontros no mês) entra na G8 sem valor nem bloco de pagamento', async () => {
       const app = await bootCaregiverApp('cg_0001', { url: detail('act_0008') });
-      expect(norm(app.root.querySelector('[data-role="offer"]')?.textContent)).toBe('R$ 60,00 por encontro');
+      expect(app.db.activityEnrollments.find((e) => e.activityId === 'act_0001' && e.caregiverId === 'cg_0001')?.status).toBe('enrolled');
+      expect(norm(app.root.querySelector('[data-role="offer"]')?.textContent)).toBe('Incluída no seu plano');
+      expect(mainText(app)).not.toMatch(/R\$|por encontro|[Aa]vuls/);
       await click(app, app.root.querySelector('[data-role="join"]'));
-      expect(norm(openSheet(app)?.querySelector('[data-role="paid"]')?.textContent)).toContain('R$ 60,00 por encontro: R$ 120,00 por 2 encontros neste mês.');
+      // A folha de inscrição não tem bloco de pagamento nem valor: só o sigilo e "Incluída no seu plano."
+      expect(openSheet(app)?.querySelector('[data-role="paid"]')).toBeNull();
+      expect(norm(openSheet(app)?.querySelector('[data-role="sheet-offer"]')?.textContent)).toBe('Incluída no seu plano.');
+      expect(sheetText(app)).not.toMatch(/R\$|por encontro|[Aa]vuls|pagamento|cobrança/);
+      await click(app, openSheet(app)?.querySelector('input[type="checkbox"]'));
+      expect(openSheet(app)?.querySelector('[data-role="confirm-join"]')?.textContent?.trim()).toBe('Entrar no grupo');
+      await click(app, openSheet(app)?.querySelector('[data-role="confirm-join"]'));
+      expect(app.db.activityEnrollments.find((e) => e.activityId === 'act_0008' && e.caregiverId === 'cg_0001')).toMatchObject({
+        status: 'enrolled',
+        includedInPlan: true,
+        paid: false,
+        priceCents: 0,
+      });
+      // A inscrição na G1 continua como estava.
+      expect(app.db.activityEnrollments.find((e) => e.activityId === 'act_0001' && e.caregiverId === 'cg_0001')?.status).toBe('enrolled');
     });
   });
 

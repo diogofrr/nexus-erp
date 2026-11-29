@@ -21,7 +21,6 @@ import {
 } from '../models';
 import { GROUP_THERAPY_TITLE } from '../rules/activity-labels';
 import { popReviewState } from '../rules/governance';
-import { SINGLE_PRICES_CENTS, meetingsInMonth, monthOf } from '../rules/plan-quotas';
 import { POP05_STEPS, POP07_STEPS } from '../rules/pop05';
 import { PSYCHOLOGIST, ROOM, USER, activityId, caregiverId, providerId } from './refs';
 import { SCENARIO_PILOT_NUMBERS } from './scenarios';
@@ -191,12 +190,6 @@ export function buildGroups(s: SeedState): void {
   activity(14, 'group_therapy', null, psy('mariaJose'), 'online', 12, 'open', meetings(14, 9, 3, 0, '19:00', 14));
   activity(15, 'group_therapy', null, psy('luzia'), 'online', 12, 'open', meetings(15, 4, 3, 0, '20:00', 14));
 
-  /** Encontros da atividade no mês do primeiro encontro (o que a cota cobre ou o que se paga avulso). */
-  const monthMeetings = (act: Activity): number => {
-    const first = [...act.meetings].sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
-    return first ? meetingsInMonth(act, monthOf(first.startAt)) : 0;
-  };
-
   const enroll = (
     n: number,
     who: { caregiver: number } | { external: { name: string; email: string } },
@@ -214,8 +207,8 @@ export function buildGroups(s: SeedState): void {
           : done.map((m) => ({ meetingId: m.id, present: true }));
     // Participante externo: sem cota e sem valor. Terapia em grupo e capacitação: incluída, salvo quando avulsa.
     const counts = 'caregiver' in who;
-    // Avulso: terapia em grupo por encontro do mês; capacitação pelo valor dela (a capacitação inteira).
-    const paidCents = act.kind === 'group_therapy' ? monthMeetings(act) * SINGLE_PRICES_CENTS.group_therapy : (act.priceCents ?? 0);
+    // Avulso só existe na capacitação, pelo valor dela (a capacitação inteira). Terapia em grupo nunca é paga.
+    const paidCents = act.kind === 'training' ? (act.priceCents ?? 0) : 0;
     c.activityEnrollments.push(
       ctx.entity<ActivityEnrollment>(ctx.nextId('enr'), ctx.dt(-30), {
         activityId: act.id,

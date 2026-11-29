@@ -51,7 +51,7 @@ describe('encontros vistos pelo cuidador (docs/20; RN-GRP-03, 09, 13, 17)', () =
     expect(service.visibleProgramme('cg_0027').map((a) => a.id)).toContain('act_0008');
   });
 
-  it('capacitação incluída ou avulsa; terapia em grupo travada no Livre e no Essencial', () => {
+  it('capacitação incluída ou avulsa; terapia em grupo travada no Livre e no Essencial e sempre sem custo no Cuida e no Sustenta', () => {
     // Maria (Essencial) já usou as 2 capacitações de novembro na G2: a G9 sai avulsa.
     expect(standing('cg_0002', 'act_0009')).toMatchObject({ kind: 'can_join', full: false, offer: { kind: 'paid', priceCents: 4500 } });
     // João (Livre): toda capacitação é avulsa, pelo valor DELA (G9 R$ 45,00 com 1 encontro; G2 R$ 95,00 com 2), não encontros x valor fixo.
@@ -61,9 +61,10 @@ describe('encontros vistos pelo cuidador (docs/20; RN-GRP-03, 09, 13, 17)', () =
     expect(db.activities.require('act_0009').priceCents).toBe(4500);
     expect(standing('cg_0001', 'act_0009')).toMatchObject({ kind: 'can_join', offer: { kind: 'included', priceCents: 0 } });
     ['cg_0002', 'cg_0003', 'cg_0026', 'cg_0016'].forEach((id) => expect(standing(id, 'act_0008').kind).toBe('plan_locked'));
-    // Ana já usou os 2 encontros de terapia em grupo de novembro na G1: a G8 sai avulsa (R$ 60,00 por encontro).
-    expect(standing('cg_0001', 'act_0008')).toMatchObject({ kind: 'can_join', offer: { kind: 'paid', priceCents: 12000 } });
-    expect(standing('cg_0027', 'act_0008')).toMatchObject({ kind: 'can_join', full: false });
+    // Ana já está na G1 (2 encontros de terapia em grupo em novembro): a G8 continua incluída e sem custo, sem contador.
+    // Terapia em grupo nunca é paga (decisão do dono em 29/11/2026).
+    expect(standing('cg_0001', 'act_0008')).toMatchObject({ kind: 'can_join', offer: { kind: 'included', priceCents: 0, usage: null } });
+    expect(standing('cg_0027', 'act_0008')).toMatchObject({ kind: 'can_join', full: false, offer: { kind: 'included', priceCents: 0, usage: null } });
   });
 
   it('mostra se está inscrita, a posição na lista de espera e quando o encontro já começou', () => {

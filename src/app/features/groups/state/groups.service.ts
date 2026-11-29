@@ -737,9 +737,8 @@ function offerText(offer: EnrollmentOffer, kind: Activity['kind']): string {
         ? `incluída na cota do plano (${Math.min(offer.usage.limit, offer.usage.used + offer.meetings)} de ${offer.usage.limit} encontros no mês).`
         : 'incluída no plano.';
     case 'paid':
-      return kind === 'training'
-        ? `avulsa, ${formatCentsBr(offer.priceCents)} (valor desta capacitação, pagamento simulado).`
-        : `avulsa, ${formatCentsBr(offer.priceCents)} (${offer.meetings} ${offer.meetings === 1 ? 'encontro' : 'encontros'} no mês, pagamento simulado).`;
+      // Só a capacitação pode ser avulsa (a terapia em grupo não é paga).
+      return kind === 'training' ? `avulsa, ${formatCentsBr(offer.priceCents)} (valor desta capacitação, pagamento simulado).` : 'incluída no plano.';
     default:
       return 'ok.';
   }

@@ -35,12 +35,13 @@ describe('vagas, lista de espera e mudança de plano (RN-GRP-13, RN-GRP-17)', ()
 });
 
 describe('cotas e oferta da inscrição (docs/20)', () => {
-  it('Ana usa os 2 encontros de terapia em grupo de novembro na G1: a G8 fica avulsa; Maria usou as 2 capacitações; João paga a capacitação e não tem terapia em grupo', () => {
+  it('Ana já está na G1 com 2 encontros de terapia em grupo em novembro: a G8 segue incluída e sem custo; Maria usou as 2 capacitações; João paga a capacitação e não tem terapia em grupo', () => {
     const { db } = configureCoreTest({ seed: true });
     loginAs('u7');
     const membership = TestBed.inject(GroupMembershipService);
     expect(membership.groupTherapyQuotaOf('cg_0001')).toEqual({ limit: 2, used: 2, left: 0 });
-    expect(membership.offerFor(db.activities.require('act_0008'), 'cg_0001')).toMatchObject({ kind: 'paid', priceCents: 12000 });
+    // Terapia em grupo nunca é paga (decisão do dono em 29/11/2026): mesmo já em outra turma, a oferta é incluída, sem valor e sem contador.
+    expect(membership.offerFor(db.activities.require('act_0008'), 'cg_0001')).toMatchObject({ kind: 'included', priceCents: 0, usage: null });
     expect(membership.trainingQuotaOf('cg_0002')).toEqual({ limit: 2, used: 2, left: 0 });
     expect(membership.offerFor(db.activities.require('act_0009'), 'cg_0002')).toMatchObject({ kind: 'paid', priceCents: 4500 });
     // João (Livre): nenhuma capacitação incluída; a G9 (1 encontro) e a G2 (2 encontros) saem avulsas, pelo valor de cada uma.
@@ -51,7 +52,7 @@ describe('cotas e oferta da inscrição (docs/20)', () => {
     db.activities.update('act_0002', { priceCents: 12345 });
     expect(membership.offerFor(db.activities.require('act_0002'), 'cg_0003')).toMatchObject({ kind: 'paid', priceCents: 12345, meetings: 2 });
     expect(membership.offerFor(db.activities.require('act_0009'), 'cg_0001')).toMatchObject({ kind: 'included', priceCents: 0 });
-    // Sem roda de conversa: nenhum encontro sai de graça fora da cota; a terapia em grupo segue fechada para o Livre.
+    // Sem roda de conversa: só existem capacitação e terapia em grupo; a terapia em grupo segue fechada para o Livre e o Essencial.
     expect(membership.offerFor(db.activities.require('act_0008'), 'cg_0003').kind).toBe('blocked');
     expect(db.activities.all().every((a) => a.kind === 'training' || a.kind === 'group_therapy')).toBe(true);
     expect(membership.offerFor(db.activities.require('act_0008'), 'cg_0002').kind).toBe('blocked');

@@ -5,7 +5,7 @@
  * tema (rodada de 27/11/2026): o nome de cada encontro vem de `activityName` (`core/rules/activity-labels.ts`).
  */
 import { Activity, ActivityKind, ActivityLeader, PlanId, Room } from '../../../../core/models';
-import { EnrollmentOffer, SINGLE_PRICES_CENTS, includedSentence, singlePriceText } from '../../../../core/rules/plan-quotas';
+import { EnrollmentOffer, includedSentence } from '../../../../core/rules/plan-quotas';
 import { formatMoney } from '../../../../core/format/format';
 import { KIND_LABELS as TEAM_KIND_LABELS } from '../../../groups/state/groups-labels';
 
@@ -114,7 +114,7 @@ export function seatsText(free: number | null): string {
 
 /**
  * A linha de valor do cartão e do detalhe (docs/20): capacitação "Incluída no seu plano" ou "Avulsa: R$ 45,00" (o valor
- * DESTA capacitação); terapia em grupo "Incluída no seu plano" ou o avulso por encontro.
+ * DESTA capacitação); terapia em grupo sempre "Incluída no seu plano" (ela não é paga).
  * `null` quando não há nada a dizer. Nunca fala do que o plano não inclui.
  */
 export function offerLine(kind: ActivityKind, offer: EnrollmentOffer, _planId: PlanId): string | null {
@@ -124,26 +124,19 @@ export function offerLine(kind: ActivityKind, offer: EnrollmentOffer, _planId: P
   if (offer.kind === 'included') {
     return offer.usage ? includedSentence(offer.usage, offer.meetings) : 'Incluída no seu plano';
   }
-  if (kind === 'training') {
-    return `Avulsa: ${formatMoney(offer.priceCents)}`;
-  }
-  return singlePriceText('group_therapy');
+  // Só a capacitação pode ser avulsa: a terapia em grupo nunca chega aqui.
+  return kind === 'training' ? `Avulsa: ${formatMoney(offer.priceCents)}` : null;
 }
 
 /**
- * O detalhe do valor avulso na folha de inscrição. Capacitação: "Valor desta capacitação: R$ 95,00, com todos os
- * encontros." Terapia em grupo: "R$ 60,00 por encontro: R$ 120,00 por 2 encontros neste mês."
+ * O detalhe do valor avulso na folha de inscrição, só na capacitação: "Valor desta capacitação: R$ 95,00, com todos os
+ * encontros." A terapia em grupo não tem valor.
  */
 export function paidDetail(kind: ActivityKind, offer: EnrollmentOffer): string | null {
-  if (offer.kind !== 'paid') {
+  if (offer.kind !== 'paid' || kind !== 'training') {
     return null;
   }
-  if (kind === 'training') {
-    return `Valor desta capacitação: ${formatMoney(offer.priceCents)}, com todos os encontros. O pagamento é combinado depois. No protótipo não há cobrança.`;
-  }
-  const unit = SINGLE_PRICES_CENTS.group_therapy;
-  const count = offer.meetings;
-  return `${formatMoney(unit)} por encontro: ${formatMoney(offer.priceCents)} por ${count} ${count === 1 ? 'encontro' : 'encontros'} neste mês. O pagamento é combinado depois. No protótipo não há cobrança.`;
+  return `Valor desta capacitação: ${formatMoney(offer.priceCents)}, com todos os encontros. O pagamento é combinado depois. No protótipo não há cobrança.`;
 }
 
 /** "Conduzido por Marina Gomes, da equipe de psicologia." (com CRP cadastrado, ele vem entre parênteses). */
