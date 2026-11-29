@@ -80,7 +80,7 @@ describe('Coleção doseChecks e DoseCheckService (RN-USR-07)', () => {
     expect(() => doses.mark(slot.medicationId, today, '03:33')).toThrow(DoseCheckError);
     expect(() => doses.mark('med_inexistente', today, '08:00')).toThrow(DoseCheckError);
     expect(() => doses.mark(slot.medicationId, clock.addDays(1), slot.time)).toThrow(
-      'Só dá para marcar o remédio de hoje ou de um dia que já passou.',
+      'Só é possível registrar o remédio de hoje ou de um dia anterior.',
     );
     db.medications.update(slot.medicationId, { active: false });
     expect(() => doses.mark(slot.medicationId, today, slot.time)).toThrow(DoseCheckError);

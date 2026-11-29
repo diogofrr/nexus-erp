@@ -14,6 +14,7 @@ import {
   canAccessGroupTherapy,
 } from '../../../../core/rules/plans';
 import { PLAN_QUOTAS, limitText } from '../../../../core/rules/plan-quotas';
+import { planHasNetwork } from '../../../../core/rules/service-requests';
 import { IconName } from '../../../../shared/ui/display/icon.component';
 import { dayMonth } from '../../state/day-format';
 
@@ -25,7 +26,7 @@ export const CANCEL_ANY_MONTH = 'Você pode cancelar em qualquer mês, sem multa
 
 /** Erro de troca (UX C18): nada foi alterado. */
 export const CHANGE_FAILED =
-  'Não foi possível mudar o plano. Nada foi alterado. Tente de novo; se continuar, fale com a gente.';
+  'Não foi possível alterar o plano. Nada foi modificado. Tente novamente. Se o problema continuar, fale conosco.';
 
 /** "R$ 49,90 por mês" (Livre: "R$ 0,00 por mês" no quadro, "Sem custo, sem prazo" no cartão do plano atual). */
 export function priceLine(plan: Pick<PlanDefinition, 'monthlyPriceCents'>): string {
@@ -71,7 +72,6 @@ export function planLines(planId: PlanId): Perk[] {
       return [
         line('organization', 'clipboard-check', 'Organização básica da rotina: agenda, lembretes e remédios'),
         line('content', 'book-open', 'Conteúdos abertos'),
-        line('network', 'handshake', 'Rede credenciada: consultar, comparar e pedir serviço'),
         trainings,
       ];
     case 'essencial':
@@ -153,6 +153,17 @@ export interface ChangeCopy {
   showNotice: boolean;
 }
 
+/**
+ * O que acontece com a Rede quando o plano passa a ser o Livre (AC-R27-133): dito ANTES de confirmar a descida ou o
+ * cancelamento, e só aqui (Meu plano é o único lugar do aplicativo que explica os planos).
+ */
+export const NETWORK_LOSS_LINE =
+  'Nessa data você deixa de ter acesso à Rede. Os pedidos de serviço ainda sem resposta são cancelados. Os que o profissional já aceitou continuam combinados com ele.';
+
+function networkLossLines(quote: ChangeQuote): string[] {
+  return quote.to === 'livre' && planHasNetwork(quote.from) ? [NETWORK_LOSS_LINE] : [];
+}
+
 function lostGroupsLine(lost: readonly LostGroup[]): string {
   if (lost.length === 0) {
     return '';
@@ -204,6 +215,7 @@ export function changeCopy(quote: ChangeQuote, priceOf: (plan: PlanId) => string
       actionLabel,
       lines: [
         `O cancelamento fica agendado para ${formatDate(quote.effectiveAt)}. Até lá tudo continua. Nessa data o cartão deixa de valer e o plano vira Livre.`,
+        ...networkLossLines(quote),
         ...(quote.lostGroups.length > 0 ? [lostGroupsLine(quote.lostGroups)] : []),
       ],
       showNotice: false,
@@ -216,6 +228,7 @@ export function changeCopy(quote: ChangeQuote, priceOf: (plan: PlanId) => string
     actionLabel,
     lines: [
       `Vale no fim do ciclo, em ${formatDate(quote.effectiveAt)}. Até lá, o ${from} continua${groups}.`,
+      ...networkLossLines(quote),
       ...(quote.lostGroups.length > 0 ? [lostGroupsLine(quote.lostGroups)] : []),
       CHANGE_BACK,
     ],

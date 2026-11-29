@@ -98,7 +98,7 @@ describe('Área privacy (Privacidade e meus dados)', () => {
       expect(body).toContain('Só as pessoas que você escolher.');
       expect(q('[data-role="consent-state"]')?.textContent).toMatch(/Você autorizou/);
       expect(sheetButton('Compartilhar com a família', 'Retirar a autorização')).toBeDefined();
-      expect(sheetButton('Compartilhar com a família', 'Voltar')).toBeDefined();
+      expect(sheetButton('Compartilhar com a família', 'Fechar')).toBeDefined();
       await click(sheet('Compartilhar com a família').querySelector('button[aria-expanded]'));
       const history = q('[data-role="history"]');
       expect(history).not.toBeNull();
@@ -109,7 +109,7 @@ describe('Área privacy (Privacidade e meus dados)', () => {
       expect(text(sheet('Compartilhar com a família')).toLowerCase()).not.toContain('editar');
     });
 
-    it('AC-CG-174: retirar a de saúde mostra o efeito com o foco em Voltar e, ao confirmar, grava o evento "revoked" e pausa o acompanhamento', async () => {
+    it('AC-CG-174: retirar a de saúde mostra o efeito com o foco em "Manter a autorização" e, ao confirmar, grava o evento "revoked" e pausa o acompanhamento', async () => {
       await boot('cg_0001');
       const eventsBefore = app.db.consentEvents.size();
       await click(row('Dados de saúde para o acompanhamento'));
@@ -119,7 +119,9 @@ describe('Área privacy (Privacidade e meus dados)', () => {
       expect(text(q('[data-role="revoke-effect"]'))).toBe(
         'Ao retirar: a escala de cansaço e o acompanhamento ficam pausados. O que já foi registrado fica guardado por 5 anos, como a norma do conselho pede. O plano Livre, a agenda e os remédios continuam. Você pode autorizar de novo quando quiser.',
       );
-      expect(text(document.activeElement)).toBe('Voltar');
+      // AC-R27-25 e 28: o foco fica na ação segura, que leva o nome do objeto; a destrutiva é o perigo suave.
+      expect(text(document.activeElement)).toBe('Manter a autorização');
+      expect(sheetButton('Retirar a autorização?', 'Retirar a autorização')?.classList.contains('btn--danger-quiet')).toBe(true);
       expect(app.db.consentEvents.size()).toBe(eventsBefore);
       await click(sheetButton('Retirar a autorização?', 'Retirar a autorização'));
       expect(app.db.consentEvents.size()).toBe(eventsBefore + 1);
@@ -140,12 +142,12 @@ describe('Área privacy (Privacidade e meus dados)', () => {
       expect(text(q('main'))).toContain('O acompanhamento está pausado');
     });
 
-    it('"Voltar" na folha de efeito não grava nada', async () => {
+    it('"Manter a autorização" na folha de efeito não grava nada', async () => {
       await boot('cg_0001');
       const eventsBefore = app.db.consentEvents.size();
       await click(row('Dados de saúde para o acompanhamento'));
       await click(sheetButton('Dados de saúde para o acompanhamento', 'Retirar a autorização'));
-      await click(sheetButton('Retirar a autorização?', 'Voltar'));
+      await click(sheetButton('Retirar a autorização?', 'Manter a autorização'));
       expect(isOpen('Retirar a autorização?')).toBe(false);
       expect(app.db.consentEvents.size()).toBe(eventsBefore);
       expect(app.context.healthConsent()).toBe(true);
@@ -228,9 +230,9 @@ describe('Área privacy (Privacidade e meus dados)', () => {
     it('lista as cinco ações; "Corrigir meus dados" leva a Meu perfil', async () => {
       await boot('cg_0001');
       expect(all('[data-role="data-actions"] .cg-row__title').map(text)).toEqual([
-        'Pedir uma cópia dos meus dados',
+        'Solicitar uma cópia dos meus dados',
         'Corrigir meus dados',
-        'Pedir eliminação dos meus dados',
+        'Solicitar a eliminação dos meus dados',
         'Com quem os meus dados foram compartilhados',
         'Política de privacidade e contato do encarregado',
       ]);
@@ -240,9 +242,9 @@ describe('Área privacy (Privacidade e meus dados)', () => {
     it('AC-CG-178: pedir a cópia grava a solicitação com protocolo e 15 dias; mostra "Faltam 15 dias" e, depois de concluída, "Baixar o arquivo"', async () => {
       await boot('cg_0004');
       const before = app.db.dataSubjectRequests.size();
-      await click(row('Pedir uma cópia dos meus dados'));
+      await click(row('Solicitar uma cópia dos meus dados'));
       expect(text(q('[data-role="copy-text"]'))).toBe('A equipe prepara o arquivo com os seus dados e avisa você em até 15 dias.');
-      await click(sheetButton('Pedir uma cópia dos meus dados', 'Pedir a cópia'));
+      await click(sheetButton('Solicitar uma cópia dos meus dados', 'Solicitar a cópia'));
       expect(app.db.dataSubjectRequests.size()).toBe(before + 1);
       const created = app.db.dataSubjectRequests.all().at(-1)!;
       expect(created).toMatchObject({ caregiverId: 'cg_0004', type: 'access', status: 'open', openedAt: '2026-11-04', dueAt: '2026-11-19', channel: 'app' });
@@ -267,39 +269,49 @@ describe('Área privacy (Privacidade e meus dados)', () => {
 
     it('AC-CG-182: pedido repetido mostra "Você já tem um pedido de cópia em andamento." (sem o código) e não cria outro', async () => {
       await boot('cg_0004');
-      await click(row('Pedir uma cópia dos meus dados'));
-      await click(sheetButton('Pedir uma cópia dos meus dados', 'Pedir a cópia'));
+      await click(row('Solicitar uma cópia dos meus dados'));
+      await click(sheetButton('Solicitar uma cópia dos meus dados', 'Solicitar a cópia'));
       const protocol = app.db.dataSubjectRequests.all().at(-1)!.protocol;
       const size = app.db.dataSubjectRequests.size();
-      await click(row('Pedir uma cópia dos meus dados'));
-      expect(text(sheet('Pedir uma cópia dos meus dados').querySelector('[data-role="duplicate"]'))).toBe(
+      await click(row('Solicitar uma cópia dos meus dados'));
+      expect(text(sheet('Solicitar uma cópia dos meus dados').querySelector('[data-role="duplicate"]'))).toBe(
         'Você já tem um pedido de cópia em andamento.',
       );
-      expect(sheetButton('Pedir uma cópia dos meus dados', 'Pedir a cópia')).toBeUndefined();
+      expect(sheetButton('Solicitar uma cópia dos meus dados', 'Solicitar a cópia')).toBeUndefined();
       expect(app.db.dataSubjectRequests.size()).toBe(size);
     });
 
     it('AC-CG-179: a eliminação mostra "Será eliminado" e "Ficará guardado e sem uso", exige a caixa e só então liga o botão; a pessoa continua usando o app', async () => {
       await boot('cg_0003');
       const messages = app.db.messages.query((m) => m.caregiverId === 'cg_0003').length;
-      await click(row('Pedir eliminação dos meus dados'));
-      const s = sheet('Pedir eliminação dos meus dados');
+      await click(row('Solicitar a eliminação dos meus dados'));
+      const s = sheet('Solicitar a eliminação dos meus dados');
       expect(text(s.querySelector('#priv-erase'))).toBe('Será eliminado');
       expect(text(s)).toContain('o seu cadastro de contato, mensagens, agenda e remédios.');
       expect(text(s.querySelector('#priv-keep'))).toBe('Ficará guardado e sem uso');
       expect(text(s)).toContain('as respostas da escala e as anotações do atendimento, por 5 anos, como a norma do conselho pede. Depois disso, são apagados.');
-      expect(text(s)).toContain('Você continua usando o app até a equipe concluir.');
+      expect(text(s)).toMatch(/Você continua usando o (app|aplicativo) até a (nossa )?equipe concluir\./);
       // CXC-009: o prazo vem NA folha, antes de confirmar, e sem código interno.
       expect(text(s.querySelector('[data-role="erasure-deadline"]'))).toBe('A equipe responde em até 15 dias.');
       expect(text(s)).not.toMatch(/DSR-\d+/);
       expect(text(s)).toContain('Entendi o que será eliminado e o que ficará guardado');
-      const confirm = sheetButton('Pedir eliminação dos meus dados', 'Pedir eliminação');
-      expect(confirm?.disabled).toBe(true);
-      expect(text(s.querySelector('[data-role="erasure-hint"]'))).toBe('Marque a caixa para poder pedir.');
-      expect(text(document.activeElement)).toBe('Voltar');
+      // UX F.5: o botão fica sempre habilitado; sem a caixa marcada, o toque mostra o erro de campo logo abaixo dela e nada é pedido.
+      const confirm = sheetButton('Solicitar a eliminação dos meus dados', 'Solicitar eliminação');
+      expect(confirm?.disabled).toBe(false);
+      expect(confirm?.classList.contains('btn--danger-quiet')).toBe(true);
+      expect(s.querySelector('[data-role="erasure-hint"]')).toBeNull();
+      expect(text(document.activeElement)).toBe('Manter meus dados');
+      // Tom de perigo: o emblema de atenção no cabeçalho (o que não tem volta).
+      expect(s.classList.contains('cg-sheet--danger') || s.querySelector('.cg-sheet--danger') !== null).toBe(true);
+      const requestsBefore = app.db.dataSubjectRequests.size();
+      await click(confirm);
+      expect(app.db.dataSubjectRequests.size()).toBe(requestsBefore);
+      const hint = s.querySelector('[data-role="erasure-hint"]');
+      expect(text(hint)).toBe('Marque a caixa para confirmar que você entendeu o que será eliminado.');
+      expect(hint?.closest('.field__error')?.querySelector('svg.icon')).not.toBeNull();
       await click(s.querySelector('input[type="checkbox"]'));
-      expect(sheetButton('Pedir eliminação dos meus dados', 'Pedir eliminação')?.disabled).toBe(false);
-      await click(sheetButton('Pedir eliminação dos meus dados', 'Pedir eliminação'));
+      expect(s.querySelector('[data-role="erasure-hint"]')).toBeNull();
+      await click(sheetButton('Solicitar a eliminação dos meus dados', 'Solicitar eliminação'));
       const created = app.db.dataSubjectRequests.all().at(-1)!;
       expect(created).toMatchObject({ caregiverId: 'cg_0003', type: 'erasure', status: 'open', dueAt: '2026-11-19' });
       expect(app.db.caregivers.require('cg_0003')).toMatchObject({ status: 'closure_requested', closureRequestedAt: '2026-11-04' });
@@ -312,9 +324,9 @@ describe('Área privacy (Privacidade e meus dados)', () => {
 
     it('AC-CG-180: Retirar o pedido volta o cadastro a ativo e encerra o pedido sem efeito; nada é eliminado', async () => {
       await boot('cg_0003');
-      await click(row('Pedir eliminação dos meus dados'));
-      await click(sheet('Pedir eliminação dos meus dados').querySelector('input[type="checkbox"]'));
-      await click(sheetButton('Pedir eliminação dos meus dados', 'Pedir eliminação'));
+      await click(row('Solicitar a eliminação dos meus dados'));
+      await click(sheet('Solicitar a eliminação dos meus dados').querySelector('input[type="checkbox"]'));
+      await click(sheetButton('Solicitar a eliminação dos meus dados', 'Solicitar eliminação'));
       const created = app.db.dataSubjectRequests.all().at(-1)!;
       const messages = app.db.messages.query((m) => m.caregiverId === 'cg_0003').length;
       await click(all<HTMLButtonElement>('button').find((b) => text(b) === 'Retirar o pedido'));
@@ -335,8 +347,8 @@ describe('Área privacy (Privacidade e meus dados)', () => {
       // O pedido repetido é recusado: a folha de eliminação diz que já há um pedido (sem o código).
       const pending = TestBed.inject(SubjectRightsService).pendingOf('cg_0018', 'erasure')!;
       expect(pending).toBeDefined();
-      await click(row('Pedir eliminação dos meus dados'));
-      expect(text(sheet('Pedir eliminação dos meus dados').querySelector('[data-role="duplicate"]'))).toBe(
+      await click(row('Solicitar a eliminação dos meus dados'));
+      expect(text(sheet('Solicitar a eliminação dos meus dados').querySelector('[data-role="duplicate"]'))).toBe(
         'Você já tem um pedido de eliminação em andamento.',
       );
     });
@@ -381,12 +393,16 @@ describe('Área privacy (Privacidade e meus dados)', () => {
       expect(text(q('[data-role="policy-proto"]'))).toBe('Protótipo de demonstração. Todos os dados são fictícios e ficam apenas neste navegador.');
     });
 
-    it('AC-CG-183: o botão vermelho existe só na folha de eliminação; nenhum outro item usa vermelho', async () => {
+    it('AC-R27-25 (AC-CG-183): a ação destrutiva usa o perigo suave e só existe nas duas confirmações (retirar a autorização e eliminar); nenhum botão é vermelho cheio', async () => {
       await boot('cg_0001');
-      const dangers = all('.btn--danger');
-      expect(dangers).toHaveLength(1);
-      expect(dangers[0]?.closest('app-cg-sheet')?.querySelector('.cg-sheet__title')?.textContent?.trim()).toBe('Pedir eliminação dos meus dados');
-      expect(all('.btn--danger-quiet')).toHaveLength(0);
+      expect(all('.btn--danger')).toHaveLength(0);
+      const quiet = all('.btn--danger-quiet');
+      expect(quiet.map((b) => b.closest('app-cg-sheet')?.querySelector('.cg-sheet__title')?.textContent?.trim())).toEqual([
+        'Retirar a autorização?',
+        'Solicitar a eliminação dos meus dados',
+      ]);
+      // No máximo um botão principal por folha.
+      all('app-cg-sheet').forEach((sheetEl) => expect(sheetEl.querySelectorAll('.cg-sheet__footer .btn--primary').length).toBeLessThanOrEqual(1));
       // Sem nenhuma folha aberta, a página inteira não tem aviso de erro.
       expect(all('.cg-note--error')).toHaveLength(0);
     });

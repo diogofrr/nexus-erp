@@ -6,13 +6,17 @@ import { CgAccent, accentClass } from './cg-accent';
 export type CgSealTone = 'accent' | 'ok' | 'care' | 'gold' | 'neutral';
 
 /**
- * Selo e etiqueta: um texto curto em pílula, com ícone opcional, com FORMA e cor (nunca só cor). Para "Dado às 08:12",
- * "Em destaque", "Atende em casa". Substitui o `cg-tag` quando o item merece mais presença. O contraste de cada
- * tom vem conferido por `pnpm run check:a11y`.
+ * Selo e etiqueta: um texto curto em pílula, com ícone opcional, com FORMA e cor (nunca só cor). Para "Atende em casa",
+ * "Seu canal preferido", "Avaliado". Substitui o `cg-tag` quando o item merece mais presença. O contraste de cada tom vem
+ * conferido por `pnpm run check:a11y`.
+ *
+ * O tom `gold` com o ícone `award` é EXCLUSIVO do selo de bem avaliado da Rede (docs/22-rodada-ux.md, seção E): o texto
+ * vem pronto do núcleo (`ProviderPublicView.wellRatedLabel`, "Profissional bem avaliado" ou "Parceiro bem avaliado") e a
+ * tela nunca refaz a conta. `size="lg"` é só da página do profissional.
  *
  * ```html
- * <app-cg-seal tone="ok" icon="circle-check">Dado às 08:12</app-cg-seal>
- * <app-cg-seal icon="house">Atende em casa</app-cg-seal>
+ * <app-cg-seal tone="gold" icon="award" data-role="well-rated">Profissional bem avaliado</app-cg-seal>
+ * <app-cg-seal tone="care" icon="house">Atende em casa</app-cg-seal>
  * ```
  */
 @Component({
@@ -31,6 +35,10 @@ export class CgSealComponent {
   readonly tone = input<CgSealTone>('accent');
   readonly icon = input<IconName>();
   readonly accent = input<CgAccent | null>(null);
+  /** `lg`: o selo com mais presença (página do profissional). */
+  readonly size = input<'md' | 'lg'>('md');
 
-  protected readonly classes = computed(() => `cg-seal cg-seal--${this.tone()}${accentClass(this.accent())}`);
+  protected readonly classes = computed(
+    () => `cg-seal cg-seal--${this.tone()}${this.size() === 'lg' ? ' cg-seal--lg' : ''}${accentClass(this.accent())}`,
+  );
 }

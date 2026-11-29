@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { toIsoDateTime } from '@core/clock/date-utils';
 import { BootedCaregiverApp, bootCaregiverApp, settleCaregiver } from '../testing';
 import { ROUTES } from './guide.routes';
-import { FAQ_TOPICS, GUIDE_STEPS, normalizeSearch, visibleFaq } from './state/guide-content';
+import { FAQ_TOPICS, GUIDE_STEPS, guideStepFor, normalizeSearch, visibleFaq } from './state/guide-content';
 import { GUIDE_STORAGE_KEY } from './state/guide-progress.service';
 
 /**
@@ -116,14 +116,59 @@ describe('Área guide (Começando a cuidar e Perguntas frequentes)', () => {
         'Remédios e rotina',
         'Cuidar de você',
         'Emergências',
-        'A Nexus e a rede',
+        // AC-R27-127: no plano Livre o título do tópico não cita "rede" e a pergunta sobre pedir serviço não existe.
+        'A Nexus',
       ]);
       expect(q('[data-question="group_therapy"]')).toBeNull();
       expect(q('[data-question="psychologist"]')).toBeNull();
+      expect(q('[data-question="service"]')).toBeNull();
+      expect(q('[data-question="contact"]')).not.toBeNull();
+      expect(text(q('main'))).not.toMatch(/rede credenciada|Abrir a Rede/i);
+      // A busca também não acha a pergunta da rede.
+      await type(q<HTMLInputElement>('[data-role="faq-search"]'), 'rede credenciada');
+      expect(all('details[data-question]')).toHaveLength(0);
       TestBed.resetTestingModule();
       app = await bootCaregiverApp('cg_0001', { url: '/cuidador/mais/guia/perguntas' });
       expect(q('[data-question="group_therapy"]')).not.toBeNull();
       expect(q('[data-question="psychologist"]')).not.toBeNull();
+      // Quem tem a Rede (do Essencial em diante) vê o tópico com a rede e a pergunta.
+      expect(all('.faq-topic__title').map(text)).toContain('A Nexus e a rede');
+      expect(q('[data-question="service"]')).not.toBeNull();
+      TestBed.resetTestingModule();
+      app = await bootCaregiverApp('cg_0002', { url: '/cuidador/mais/guia/perguntas' });
+      expect(q('[data-question="service"]')).not.toBeNull();
+    });
+
+    it('AC-R27-126: no plano Livre o passo da rede de apoio fica com a UBS e o CRAS, sem a linha nem o link da Rede da Nexus; o total de passos não muda', async () => {
+      const livre = (feature: string): boolean => !['network_search', 'request_service'].includes(feature);
+      const step = GUIDE_STEPS.find((s) => s.id === 'support_network');
+      expect(step).toBeDefined();
+      const forLivre = guideStepFor(step!, livre);
+      expect(forLivre.todo).toEqual([
+        'A Unidade Básica de Saúde (UBS) do bairro acompanha a saúde da pessoa idosa.',
+        'O CRAS do bairro orienta sobre direitos e benefícios sociais.',
+      ]);
+      expect(forLivre.link).toBeUndefined();
+      expect(JSON.stringify(forLivre)).not.toMatch(/Rede da Nexus|cuidador\/rede/);
+      const forPaid = guideStepFor(step!, () => true);
+      expect(forPaid.todo.at(-1)).toBe('Na Rede da Nexus você encontra profissionais para serviços em casa.');
+      expect(forPaid.link).toEqual({ label: 'Abrir a Rede', path: '/cuidador/rede' });
+      // Nenhum outro passo muda com o plano, e o total continua 9.
+      expect(GUIDE_STEPS.filter((s) => s.extra)).toHaveLength(1);
+      expect(GUIDE_STEPS.map((s) => guideStepFor(s, livre))).toHaveLength(9);
+
+      app = await bootCaregiverApp('cg_0003', { url: '/cuidador/mais/guia' });
+      expect(all('[data-step]')).toHaveLength(9);
+      const card = q('[data-step="support_network"]');
+      expect(text(card)).toContain('O CRAS do bairro orienta sobre direitos e benefícios sociais.');
+      expect(text(card)).not.toMatch(/Rede da Nexus|Abrir a Rede/);
+      expect(card?.querySelector('a[href*="/cuidador/rede"]')).toBeNull();
+      expect(text(q('main'))).not.toMatch(/Rede da Nexus|Abrir a Rede/);
+      TestBed.resetTestingModule();
+      app = await bootCaregiverApp('cg_0002', { url: '/cuidador/mais/guia' });
+      expect(all('[data-step]')).toHaveLength(9);
+      expect(text(q('[data-step="support_network"]'))).toContain('Na Rede da Nexus você encontra profissionais para serviços em casa.');
+      expect(q('[data-step="support_network"] a.cg-link-btn')?.getAttribute('href')).toBe('/cuidador/rede');
     });
 
     it('a busca filtra e abre as respostas; sem resultado, o caminho é falar com a Nexus', async () => {

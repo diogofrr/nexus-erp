@@ -241,21 +241,22 @@ describe('Aviso rápido do aplicativo do cuidador (E3)', () => {
     toasts.dismissAll();
   });
 
-  it('depois de tocar em "Dei", o aviso e o botão do remédio seguinte são controles diferentes e há um aviso só', async () => {
+  it('depois de marcar a caixa "Administrado", o aviso e a caixa do remédio seguinte são controles diferentes e há um aviso só', async () => {
     app = await bootCaregiverApp('cg_0001', { url: '/cuidador/hoje', time: '08:00' });
-    const deis = (): HTMLButtonElement[] =>
-      Array.from(app.root.querySelectorAll<HTMLButtonElement>('main button')).filter(
-        (b) => text(b) === 'Dei',
-      );
-    const initial = deis().length;
+    const pending = (): HTMLInputElement[] =>
+      Array.from(app.root.querySelectorAll<HTMLInputElement>('main input.cg-dose__input')).filter((b) => !b.checked);
+    const initial = pending().length;
     expect(initial).toBeGreaterThan(0);
-    click(deis()[0]);
+    const first = pending()[0] as HTMLInputElement;
+    click(first);
     await settleCaregiver(app.fixture);
     expect(app.root.querySelectorAll('.toast')).toHaveLength(1);
-    expect(deis()).toHaveLength(initial - 1);
-    // Um segundo toque no mesmo lugar não desfaz nem duplica.
-    click(deis()[0]);
+    expect(pending()).toHaveLength(initial - 1);
+    // Um segundo toque no mesmo lugar (até 1 s depois) não desfaz nem duplica.
+    click(first);
     await settleCaregiver(app.fixture);
+    expect(first.checked).toBe(true);
+    expect(pending()).toHaveLength(initial - 1);
     expect(app.root.querySelectorAll('.toast')).toHaveLength(1);
     TestBed.inject(ToastService).dismissAll();
   });

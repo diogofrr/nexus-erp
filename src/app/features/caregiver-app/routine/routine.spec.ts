@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastService } from '../../../shared/ui/overlay/toast.service';
 import { FakeStorage } from '../../../core/testing/test-helpers';
 import { BootedCaregiverApp, bootCaregiverApp, settleCaregiver } from '../testing';
-import { dayCardHeading, dayHeading, whenText } from './state/agenda-format';
+import { dayCardHeading, dayHeading, suggestedWhen, whenEcho, whenText } from './state/agenda-format';
 import { AgendaError, AgendaService } from './state/agenda.service';
 import {
   MedicationError,
@@ -101,6 +101,17 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(dayCardHeading('2027-01-08', '2026-11-04')).toBe('Sexta, 8 de janeiro de 2027');
     });
 
+    it('"Quando": o eco por extenso e a hora sugerida ao vir do calendário (AC-R27-146)', () => {
+      expect(whenEcho('2026-11-27T14:00')).toBe('Sexta-feira, 27 de novembro de 2026, às 14:00');
+      expect(whenEcho('2027-01-03T08:05')).toBe('Domingo, 3 de janeiro de 2027, às 08:05');
+      // Vazio, incompleto ou com dia que não existe: sem eco.
+      expect(['', '2026-11-27', '2026-02-31T10:00', 'abc'].map((value) => whenEcho(value))).toEqual(['', '', '', '']);
+      // Outro dia: 09:00. Hoje: a próxima hora cheia; se ela já é amanhã, o minuto de agora.
+      expect(suggestedWhen('2026-11-12', '2026-11-04T12:00:00-03:00')).toBe('2026-11-12T09:00');
+      expect(suggestedWhen('2026-11-04', '2026-11-04T12:20:00-03:00')).toBe('2026-11-04T13:00');
+      expect(suggestedWhen('2026-11-04', '2026-11-04T23:40:00-03:00')).toBe('2026-11-04T23:40');
+    });
+
     it('remédio: sem nome ou sem horário não passa; horários sem repetição e em ordem', () => {
       expect(medicationProblems({ name: ' ', times: [] })).toEqual(['name_required', 'times_required']);
       expect(medicationProblems({ name: 'Losartana', times: ['25:00'] })).toEqual(['time_format']);
@@ -112,8 +123,8 @@ describe('Rotina (UX C5 e C6)', () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
       const agenda = TestBed.inject(AgendaService);
       const elderId = app.context.elderId() as string;
-      expect(() => agenda.add(elderId, { title: '', kind: 'appointment', date: '2026-11-03', time: '10:00', place: '', reminder: true })).toThrow(AgendaError);
-      const created = agenda.add(elderId, { title: '  Exame  ', kind: 'appointment', date: '2026-11-07', time: '09:00', place: ' Laboratório ', reminder: true });
+      expect(() => agenda.add(elderId, { title: '', kind: 'appointment', when: '2026-11-03T10:00', place: '', reminder: true })).toThrow(AgendaError);
+      const created = agenda.add(elderId, { title: '  Exame  ', kind: 'appointment', when: '2026-11-07T09:00', place: ' Laboratório ', reminder: true });
       expect(created.title).toBe('Exame');
       expect(created.place).toBe('Laboratório');
       expect(created.at).toBe('2026-11-07T09:00:00-03:00');
@@ -123,13 +134,13 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(app.db.careAppointments.get(created.id)?.title).toBe('Exame');
     });
 
-    it('"Dei em outro horário" só aceita hora no formato certo e que já passou', async () => {
+    it('"Alterar o horário da administração" só aceita hora no formato certo e que já passou', async () => {
       await open('cg_0001', '/cuidador/rotina/remedios');
       const meds = TestBed.inject(MedicationService);
       const check = app.db.doseChecks.find((d) => d.date === '2026-11-04' && d.time === '08:00');
       expect(check).toBeDefined();
       expect(() => meds.changeGivenTime(check?.id ?? '', '8h')).toThrow(MedicationError);
-      expect(() => meds.changeGivenTime(check?.id ?? '', '18:00')).toThrow('Escolha uma hora que já passou.');
+      expect(() => meds.changeGivenTime(check?.id ?? '', '18:00')).toThrow('Esta hora ainda não chegou. Informe a hora em que o remédio foi administrado.');
       expect(meds.changeGivenTime(check?.id ?? '', '09:15').givenAt).toBe('2026-11-04T09:15:00-03:00');
     });
   });
@@ -296,45 +307,59 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(selectedHeading()).toBe('Hoje, 4 de novembro');
     });
 
-    it('abre o formulário direto com ?novo=1, vindo de Hoje (sem dia preenchido)', async () => {
+    it('abre o formulário direto com ?novo=1, vindo de Hoje (com "Quando" em branco)', async () => {
       await open('cg_0001', '/cuidador/rotina/agenda?novo=1');
       expect(sheet().querySelector('.cg-sheet__title')?.textContent).toContain('Novo compromisso');
-      expect(inSheet<HTMLInputElement>('#apt-date').value).toBe('');
+      expect(inSheet<HTMLInputElement>('#apt-when').value).toBe('');
     });
   });
 
   describe('Agenda em calendário: AC-CG-58 a 63', () => {
+    /** Preenche o formulário novo: o ícone (pela posição; -1 deixa o que veio escolhido), o nome e o "Quando" (um campo só). */
     const fillNew = async (title: string, kind: number, date: string, time: string): Promise<void> => {
-      await type(inSheet<HTMLInputElement>('#apt-title'), title);
       if (kind >= 0) {
-        await click(sheet().querySelectorAll<HTMLInputElement>('input[type="radio"]')[kind]);
+        await click(sheet().querySelectorAll<HTMLInputElement>('#apt-kind input[type="radio"]')[kind]);
       }
-      await type(inSheet<HTMLInputElement>('#apt-date'), date);
-      await type(inSheet<HTMLInputElement>('#apt-time'), time);
+      await type(inSheet<HTMLInputElement>('#apt-title'), title);
+      await type(inSheet<HTMLInputElement>('#apt-when'), `${date}T${time}`);
     };
     const addButton = (): HTMLElement | undefined => buttonByText('Adicionar compromisso neste dia');
+    const kindNames = (): string[] => Array.from(sheet().querySelectorAll('#apt-kind .cg-kind__name')).map(text);
+    const kindIcons = (): string[] =>
+      Array.from(sheet().querySelectorAll('#apt-kind .cg-kind .cg-badge use')).map((use) => use.getAttribute('href') ?? '');
 
-    it('"Adicionar compromisso neste dia" abre o formulário com o dia já preenchido', async () => {
+    it('AC-R27-143, 144 e 146: "Adicionar compromisso neste dia" abre com "Consulta ou compromisso" escolhida e "Quando" já no dia, pedindo para conferir a hora', async () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
       const day = freeDay('2026-11-12');
       await pickDay(day);
       await click(addButton());
       expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Novo compromisso');
-      expect(inSheet<HTMLInputElement>('#apt-date').value).toBe(day);
-      // O resto vem em branco, e o lembrete ligado.
+      // Um campo só: um rótulo ("Quando"), um controle e nenhum campo "Dia" nem "Hora".
+      const when = inSheet<HTMLInputElement>('#apt-when');
+      expect(when.type).toBe('datetime-local');
+      expect(sheet().querySelector('#apt-date, #apt-time')).toBeNull();
+      expect(Array.from(sheet().querySelectorAll('.field__label')).map(text)).toEqual(['Nome do compromisso', 'Quando', 'Local ou profissional (opcional)']);
+      // O dia do calendário já vem em "Quando", com uma hora sugerida que a pessoa VÊ e confere (nunca assumida em silêncio).
+      expect(when.value).toBe(`${day}T09:00`);
+      expect(text(inSheet('[data-role="when-echo"]'))).toBe(`${whenEcho(`${day}T09:00`)}. Confira a hora.`);
+      expect(whenEcho('2026-11-12T09:00')).toBe('Quinta-feira, 12 de novembro de 2026, às 09:00');
+      expect(text(sheet())).toContain('Dia escolhido no calendário. Confira a hora.');
+      await type(when, `${day}T15:30`);
+      expect(text(inSheet('[data-role="when-echo"]'))).toBe(whenEcho(`${day}T15:30`));
+      expect(text(sheet())).toContain('Toque no campo para escolher o dia e a hora.');
+      // O resto vem em branco, "Consulta ou compromisso" escolhida e o lembrete ligado.
       expect(inSheet<HTMLInputElement>('#apt-title').value).toBe('');
-      expect(inSheet<HTMLInputElement>('#apt-time').value).toBe('');
-      expect(sheet().querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')).toHaveLength(0);
+      const checked = Array.from(sheet().querySelectorAll<HTMLInputElement>('#apt-kind input[type="radio"]:checked'));
+      expect(checked.map((input) => input.value)).toEqual(['appointment']);
       expect(inSheet('app-cg-switch button').getAttribute('aria-checked')).toBe('true');
     });
 
-    it('adicionar: título, tipo e hora com o dia já escolhido; aparece no dia certo, com faixa de 8 s e "Desfazer"', async () => {
+    it('AC-R27-139, 140 e 141: o compromisso é escolhido por ícone com o nome embaixo (11 para quem tem a Rede, sem Psicologia); a palavra "Tipo" não aparece', async () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
       await pickDay('2026-11-12');
       await click(addButton());
-      expect(inSheet<HTMLInputElement>('#apt-date').value).toBe('2026-11-12');
-      // Ana (Cuida) tem a Rede: escolhe entre "Consulta ou compromisso", "Terapia" e os tipos de serviço da rede, sem Psicologia.
-      expect(Array.from(sheet().querySelectorAll('.routine-chip')).map(text)).toEqual([
+      // Ana (Cuida) tem a Rede: "Consulta ou compromisso", "Terapia" e os serviços da rede, na ordem da busca.
+      expect(kindNames()).toEqual([
         'Consulta ou compromisso',
         'Terapia',
         'Fisioterapia',
@@ -347,20 +372,65 @@ describe('Rotina (UX C5 e C6)', () => {
         'Advocacia',
         'Serviço especializado',
       ]);
-      // "Lembrar de mim" vem ligado (AC-CG-62).
+      // Os 11 ícones são diferentes entre si, e a Farmácia usa o frasco (o comprimido é o da dose de remédio).
+      const icons = kindIcons();
+      expect(icons).toHaveLength(11);
+      expect(new Set(icons).size).toBe(11);
+      expect(icons[6]).toBe('icons/sprite.svg#i-pill-bottle');
+      expect(icons).not.toContain('icons/sprite.svg#i-pill');
+      // Grupo de opção ÚNICA com rádios nativos (as setas funcionam) e nome acessível próprio.
+      const group = inSheet<HTMLFieldSetElement>('fieldset#apt-kind');
+      expect(text(group.querySelector('legend'))).toBe('Qual é o compromisso?');
+      const radios = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+      expect(radios).toHaveLength(11);
+      expect(new Set(radios.map((r) => r.name)).size).toBe(1);
+      // A palavra "Tipo" não existe na folha (rótulo, legenda nem erro).
+      expect(text(sheet())).not.toMatch(/(^|[^A-Za-zÀ-ÿ])tipo([^A-Za-zÀ-ÿ]|$)/i);
+      // A opção escolhida tem a marca do visto e a classe do contorno: nunca só cor.
+      const chosen = (): Element[] => Array.from(group.querySelectorAll('.cg-kind.is-selected'));
+      expect(chosen().map((c) => text(c.querySelector('.cg-kind__name')))).toEqual(['Consulta ou compromisso']);
+      expect(chosen()[0]?.querySelector('.cg-kind__mark svg')).not.toBeNull();
+      await click(radios[2]);
+      expect(chosen().map((c) => text(c.querySelector('.cg-kind__name')))).toEqual(['Fisioterapia']);
+      expect(group.querySelectorAll('.cg-kind__mark')).toHaveLength(1);
+      // Com o nome vazio, o ícone escolhido preenche o nome; o que a pessoa escreveu nunca é trocado.
+      expect(inSheet<HTMLInputElement>('#apt-title').value).toBe('Fisioterapia');
+      await click(radios[5]);
+      expect(inSheet<HTMLInputElement>('#apt-title').value).toBe('Enfermagem');
+      await type(inSheet<HTMLInputElement>('#apt-title'), 'Curativo da perna');
+      await click(radios[7]);
+      expect(inSheet<HTMLInputElement>('#apt-title').value).toBe('Curativo da perna');
+      // AC-R27-155: escolher um serviço da rede não abre a Rede, não mostra profissional e não cria pedido.
+      expect(app.router.url).toBe('/cuidador/rotina/agenda');
+      expect(sheet().querySelector('a[href*="/rede"]')).toBeNull();
+      expect(text(sheet())).not.toMatch(/profissional bem avaliado|pedir serviço|solicitar serviço/i);
+    });
+
+    it('adicionar: nome, ícone e "Quando" com o dia já escolhido; aparece no dia certo com o ícone, faixa de 8 s e "Desfazer"', async () => {
+      await open('cg_0001', '/cuidador/rotina/agenda');
+      await pickDay('2026-11-12');
+      await click(addButton());
+      // "Receber lembrete" vem ligado (AC-CG-62).
       expect(inSheet('app-cg-switch button').getAttribute('aria-checked')).toBe('true');
-      await fillNew('Consulta com o dentista', 0, '2026-11-12', '15:30');
+      await fillNew('Consulta com o dentista', -1, '2026-11-12', '15:30');
       await click(sheetButton('Salvar compromisso'));
       expect(all('dialog[open]')).toHaveLength(0);
       const created = app.db.careAppointments.find((a) => a.title === 'Consulta com o dentista');
+      // AC-R27-145: o instante gravado é o escolhido em "Quando".
       expect(created?.at).toBe('2026-11-12T15:30:00-03:00');
       expect(created?.kind).toBe('appointment');
       expect(created?.reminder).toBe(true);
       expect(created?.elderId).toBe(app.context.elderId());
       expect(selectedHeading()).toBe('Quinta, 12 de novembro');
-      expect(all('app-cg-row').some((r) => text(r).includes('15:30 Consulta com o dentista'))).toBe(true);
-      // O dia ganhou a marca de consulta.
-      expect(q('[data-date="2026-11-12"]')?.getAttribute('aria-label')).toContain('1 compromisso: Consulta');
+      const row = all('app-cg-row').find((r) => text(r).includes('15:30 Consulta com o dentista'));
+      expect(row).toBeDefined();
+      // AC-R27-148 e 149: a linha leva o ícone do compromisso e o nome dele no nome acessível.
+      expect(row?.querySelector('.cg-row__icon use')?.getAttribute('href')).toBe('icons/sprite.svg#i-calendar-check');
+      expect(text(row?.querySelector('[data-role="row-prefix"]'))).toBe('Consulta ou compromisso:');
+      // O dia ganhou o ícone do compromisso e o nome no rótulo de leitor de tela.
+      const dayButton = q('[data-date="2026-11-12"]');
+      expect(dayButton?.getAttribute('aria-label')).toContain('1 compromisso: Consulta ou compromisso');
+      expect(dayButton?.querySelector('.cg-cal__marks use')?.getAttribute('href')).toBe('icons/sprite.svg#i-calendar-check');
       const toast = TestBed.inject(ToastService).toasts()[0];
       expect(toast?.message).toBe('Compromisso salvo.');
       expect(toast?.action?.label).toBe('Desfazer');
@@ -371,15 +441,50 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(q('[data-date="2026-11-12"]')?.getAttribute('aria-label')).not.toContain('compromisso');
     });
 
-    it('AC-R27-142: no plano Livre só aparecem "Consulta ou compromisso" e "Terapia" (o Livre não tem Rede)', async () => {
+    it('AC-R27-142 e 151: no plano Livre só existem "Consulta ou compromisso" e "Terapia"; um compromisso antigo de serviço da rede aparece como "Consulta ou compromisso" e o dado não muda', async () => {
       await open('cg_0003', '/cuidador/rotina/agenda');
       await click(addButton());
-      expect(Array.from(sheet().querySelectorAll('.routine-chip')).map(text)).toEqual(['Consulta ou compromisso', 'Terapia']);
-      // Um compromisso antigo com tipo da rede aparece como "Consulta ou compromisso"; o dado guardado não muda (AC-R27-151).
+      expect(kindNames()).toEqual(['Consulta ou compromisso', 'Terapia']);
+      expect(kindIcons()).toEqual(['icons/sprite.svg#i-calendar-check', 'icons/sprite.svg#i-heart-handshake']);
+      expect(inSheet('#apt-kind').classList.contains('cg-kinds--pair')).toBe(true);
+      await click(sheetButton('Cancelar'));
       const created = app.db.careAppointments.create({ elderId: app.context.elderId() as string, title: 'Fisioterapia antiga', at: '2026-11-30T10:00:00-03:00', kind: 'physiotherapy', reminder: false });
       await flush();
-      expect(q('[data-date="2026-11-30"]')?.getAttribute('aria-label')).toContain('1 compromisso: Consulta ou compromisso');
+      const dayButton = q('[data-date="2026-11-30"]');
+      expect(dayButton?.getAttribute('aria-label')).toContain('1 compromisso: Consulta ou compromisso');
+      expect(dayButton?.querySelector('.cg-cal__marks use')?.getAttribute('href')).toBe('icons/sprite.svg#i-calendar-check');
       expect(app.db.careAppointments.require(created.id).kind).toBe('physiotherapy');
+      // Remarcar o compromisso antigo continua valendo (o tipo guardado não é trocado nem recusado).
+      const agenda = TestBed.inject(AgendaService);
+      const moved = agenda.update(created.id, { title: 'Fisioterapia antiga', kind: 'physiotherapy', when: '2026-12-01T10:00', place: '', reminder: false });
+      expect(moved.after.kind).toBe('physiotherapy');
+      expect(moved.after.at).toBe('2026-12-01T10:00:00-03:00');
+    });
+
+    it('risco fechado do lote A: a gravação direta não aceita compromisso de serviço da rede para o Livre, nem ao criar nem ao trocar', async () => {
+      await open('cg_0003', '/cuidador/rotina/agenda');
+      const agenda = TestBed.inject(AgendaService);
+      const elderId = app.context.elderId() as string;
+      const before = app.db.careAppointments.list().length;
+      let error: unknown;
+      try {
+        agenda.add(elderId, { title: 'Fisioterapia', kind: 'physiotherapy', when: '2026-11-20T10:00', place: '', reminder: true });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toBeInstanceOf(AgendaError);
+      expect((error as AgendaError).problems).toEqual(['kind_not_allowed']);
+      expect(app.db.careAppointments.list()).toHaveLength(before);
+      // Os dois do Livre gravam.
+      const ok = agenda.add(elderId, { title: 'Consulta', kind: 'appointment', when: '2026-11-20T10:00', place: '', reminder: true });
+      expect(agenda.add(elderId, { title: 'Sessão', kind: 'therapy', when: '2026-11-21T10:00', place: '', reminder: true }).kind).toBe('therapy');
+      // Trocar um compromisso do Livre para um da rede também é recusado.
+      expect(() => agenda.update(ok.id, { title: 'Consulta', kind: 'nursing', when: '2026-11-20T10:00', place: '', reminder: true })).toThrow(AgendaError);
+      expect(app.db.careAppointments.require(ok.id).kind).toBe('appointment');
+      // Quem tem a Rede grava os serviços da rede.
+      await open('cg_0001', '/cuidador/rotina/agenda');
+      const paid = TestBed.inject(AgendaService).add(app.context.elderId() as string, { title: 'Fisioterapia', kind: 'physiotherapy', when: '2026-11-20T10:00', place: '', reminder: true });
+      expect(paid.kind).toBe('physiotherapy');
     });
 
     it('adicionar em outro mês: o calendário acompanha o dia (e o mês) do que foi salvo', async () => {
@@ -393,68 +498,113 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(all('.routine-selected app-cg-row').map((r) => text(r.querySelector('.cg-row__title')))).toEqual(['09:00 Vacina da gripe']);
     });
 
-    it('"Onde ou com quem" é opcional e aparece como apoio do compromisso', async () => {
+    it('"Local ou profissional" é opcional e aparece como apoio do compromisso', async () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
       await click(addButton());
-      await fillNew('Fisioterapia', 1, '2026-11-10', '10:00');
+      await fillNew('Fisioterapia', 2, '2026-11-10', '10:00');
       await type(inSheet<HTMLInputElement>('#apt-place'), 'Clínica Movimento Vital');
       await click(sheetButton('Salvar compromisso'));
       const row = all('app-cg-row').find((r) => text(r).includes('10:00 Fisioterapia'));
       expect(text(row?.querySelector('.cg-row__desc'))).toBe('Clínica Movimento Vital');
+      // O nome digitado já é o nome do compromisso: o prefixo de leitor de tela não repete.
+      expect(row?.querySelector('[data-role="row-prefix"]')).toBeNull();
+      expect(row?.querySelector('.cg-row__icon use')?.getAttribute('href')).toBe('icons/sprite.svg#i-accessibility');
     });
 
-    it('erros junto do campo e no resumo, e nada do que foi digitado é apagado (AC-CG-59)', async () => {
+    it('AC-R27-145, 156, 160 e 164: erros junto do campo, o resumo com a lista e o link, uma mensagem só para "Quando", e nada do que foi digitado é apagado', async () => {
       await openList('cg_0001', '/cuidador/rotina/agenda');
-      // Aberto da lista, o formulário vem sem o dia: o dia também é pedido.
+      // Aberto da lista, o formulário vem com "Quando" em branco.
       await click(buttonByText('Adicionar compromisso'));
       await click(sheetButton('Salvar compromisso'));
-      expect(all('app-cg-sheet .field__error').map(text)).toEqual(
-        expect.arrayContaining([
-          expect.stringContaining('Informe o que é o compromisso.'),
-          expect.stringContaining('Escolha o tipo do compromisso.'),
-          expect.stringContaining('Informe o dia do compromisso.'),
-          expect.stringContaining('Informe a hora do compromisso.'),
-        ]),
-      );
-      expect(text(inSheet('app-error-summary'))).toContain('Há 4 pontos para corrigir');
+      const errors = (): string[] => Array.from(sheet().querySelectorAll('app-form-field .field__error')).map(text);
+      expect(errors()).toEqual(['Erro: Informe o nome do compromisso.', 'Erro: Informe o dia e a hora do compromisso.']);
+      // Erro de campo: ícone, texto, ligado ao campo por aria-describedby, e o campo com aria-invalid.
+      const title = inSheet<HTMLInputElement>('#apt-title');
+      const titleError = title.closest('app-form-field')?.querySelector('.field__error');
+      expect(titleError?.querySelector('svg.icon')).not.toBeNull();
+      expect(title.getAttribute('aria-invalid')).toBe('true');
+      expect(title.getAttribute('aria-describedby')).toContain(titleError?.id);
+      // Resumo: só com 2 erros ou mais, com ícone, a quantidade, a MESMA frase de cada campo e o link para ele.
+      const summary = inSheet('app-error-summary');
+      expect(summary.getAttribute('role')).toBe('alert');
+      expect(summary.querySelector('svg.icon')).not.toBeNull();
+      expect(text(summary.querySelector('.error-summary__title'))).toBe('Confira 2 campos antes de salvar');
+      const links = Array.from(summary.querySelectorAll<HTMLAnchorElement>('.error-summary__list a'));
+      expect(links.map(text)).toEqual(['Informe o nome do compromisso.', 'Informe o dia e a hora do compromisso.']);
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(['#apt-title', '#apt-when']);
+      // O foco foi ao primeiro campo com problema (não ao resumo), e o link leva ao campo dele.
+      expect(document.activeElement).toBe(title);
+      links[1]?.click();
+      expect(document.activeElement).toBe(inSheet('#apt-when'));
       expect(app.db.careAppointments.find((a) => a.title === '')).toBeUndefined();
 
-      // Dia que já passou e hora de hoje que já passou: as frases do UX; o título digitado fica.
-      await type(inSheet<HTMLInputElement>('#apt-title'), 'Exame de vista');
-      await type(inSheet<HTMLInputElement>('#apt-date'), '2026-11-03');
-      await type(inSheet<HTMLInputElement>('#apt-time'), '10:00');
+      // Passado: uma mensagem só para "Quando"; com um erro só o resumo some e o foco vai direto ao campo.
+      await type(title, 'Exame de vista');
+      await type(inSheet<HTMLInputElement>('#apt-when'), '2026-11-03T10:00');
       await click(sheetButton('Salvar compromisso'));
-      expect(text(sheet())).toContain('Escolha um dia de hoje em diante.');
-      await type(inSheet<HTMLInputElement>('#apt-date'), '2026-11-04');
-      await type(inSheet<HTMLInputElement>('#apt-time'), '11:00');
+      expect(errors()).toEqual(['Erro: Este dia e esta hora já passaram. Escolha um horário a partir de agora.']);
+      expect(inSheet<HTMLElement>('app-error-summary').hidden).toBe(true);
+      expect(document.activeElement).toBe(inSheet('#apt-when'));
+      // Hoje com hora que já passou também é passado; data que não existe tem a sua frase.
+      await type(inSheet<HTMLInputElement>('#apt-when'), '2026-11-04T11:00');
       await click(sheetButton('Salvar compromisso'));
-      expect(text(sheet())).toContain('Escolha uma hora que ainda não passou.');
+      expect(errors()).toEqual(['Erro: Este dia e esta hora já passaram. Escolha um horário a partir de agora.']);
+      // (A data que não existe não chega pelo controle nativo; a frase dela é conferida na regra do núcleo, `whenProblem`.)
+      // O que a pessoa digitou continua nos campos.
       expect(inSheet<HTMLInputElement>('#apt-title').value).toBe('Exame de vista');
-      expect(inSheet<HTMLInputElement>('#apt-date').value).toBe('2026-11-04');
-      expect(inSheet<HTMLInputElement>('#apt-time').value).toBe('11:00');
-      // Em hora que ainda não passou, mas sem o tipo, ainda não salva.
-      await type(inSheet<HTMLInputElement>('#apt-time'), '13:00');
-      await click(sheetButton('Salvar compromisso'));
-      expect(text(sheet())).toContain('Escolha o tipo do compromisso.');
       expect(app.db.careAppointments.find((a) => a.title === 'Exame de vista')).toBeUndefined();
-      await click(sheet().querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]);
+      // Nenhum texto de erro em caixa alta, com código ou com palavra técnica.
+      expect(text(sheet())).not.toMatch(/inválid|undefined|null|Error|exception/i);
+      // Hoje com hora que ainda não passou salva; a falta de escolha do ícone nunca impede (AC-R27-143).
+      await type(inSheet<HTMLInputElement>('#apt-when'), '2026-11-04T13:00');
       await click(sheetButton('Salvar compromisso'));
-      expect(app.db.careAppointments.find((a) => a.title === 'Exame de vista')?.kind).toBe('therapy');
+      const saved = app.db.careAppointments.find((a) => a.title === 'Exame de vista');
+      expect(saved?.at).toBe('2026-11-04T13:00:00-03:00');
+      expect(saved?.kind).toBe('appointment');
     });
 
-    it('com o dia preenchido faltam só título, tipo e hora; apagar o dia traz o pedido de volta', async () => {
+    it('AC-R27-161: falha de sistema ao salvar mostra a frase única junto do botão (na faixa da folha), nunca a mensagem crua da exceção', async () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
-      await pickDay('2026-11-06');
       await click(addButton());
+      await fillNew('Consulta', -1, '2026-11-20', '10:00');
+      const boom = vi.spyOn(TestBed.inject(AgendaService), 'add').mockImplementation(() => {
+        throw new TypeError("Cannot read properties of undefined (reading 'x')");
+      });
       await click(sheetButton('Salvar compromisso'));
-      expect(text(inSheet('app-error-summary'))).toContain('Há 3 pontos para corrigir');
-      expect(inSheet<HTMLInputElement>('#apt-date').value).toBe('2026-11-06');
-      await type(inSheet<HTMLInputElement>('#apt-date'), '');
-      await click(sheetButton('Salvar compromisso'));
-      expect(text(inSheet('app-error-summary'))).toContain('Há 4 pontos para corrigir');
+      boom.mockRestore();
+      const failure = inSheet('.cg-sheet__status [data-role="save-failure"]');
+      expect(text(failure)).toBe('Não foi possível salvar. Tente novamente. Se o problema continuar, fale conosco.');
+      expect(failure.getAttribute('role')).toBe('alert');
+      expect(failure.querySelector('svg.icon')).not.toBeNull();
+      expect(text(sheet())).not.toMatch(/Cannot read|undefined|TypeError/);
+      // O digitado continua no campo e a folha continua aberta.
+      expect(inSheet<HTMLInputElement>('#apt-title').value).toBe('Consulta');
     });
 
-    it('desligar "Lembrar de mim" no cadastro grava reminder falso, sem confirmação (AC-CG-62)', async () => {
+    it('UX B.2: fechar o formulário sem salvar (X, fundo ou "Cancelar") guarda o que foi digitado; reabrir mostra tudo como estava, e salvar limpa', async () => {
+      await open('cg_0001', '/cuidador/rotina/agenda');
+      await click(addButton());
+      await fillNew('Exame de sangue', 7, '2026-11-18', '07:30');
+      await type(inSheet<HTMLInputElement>('#apt-place'), 'Laboratório Central');
+      await click(inSheet('button.cg-sheet__close'));
+      expect(all('dialog[open]')).toHaveLength(0);
+      expect(app.db.careAppointments.find((a) => a.title === 'Exame de sangue')).toBeUndefined();
+      await click(addButton());
+      expect(inSheet<HTMLInputElement>('#apt-title').value).toBe('Exame de sangue');
+      expect(inSheet<HTMLInputElement>('#apt-place').value).toBe('Laboratório Central');
+      expect(Array.from(sheet().querySelectorAll<HTMLInputElement>('#apt-kind input:checked')).map((i) => i.value)).toEqual(['clinic']);
+      // Vindo de um dia do calendário, "Quando" passa a ser o daquele dia (e pede para conferir a hora); o resto fica.
+      expect(inSheet<HTMLInputElement>('#apt-when').value).toMatch(/T\d{2}:\d{2}$/);
+      await type(inSheet<HTMLInputElement>('#apt-when'), '2026-11-18T07:30');
+      await click(sheetButton('Salvar compromisso'));
+      expect(app.db.careAppointments.find((a) => a.title === 'Exame de sangue')?.kind).toBe('clinic');
+      // Depois de salvar, o próximo "novo compromisso" abre em branco.
+      await click(addButton());
+      expect(inSheet<HTMLInputElement>('#apt-title').value).toBe('');
+      expect(inSheet<HTMLInputElement>('#apt-place').value).toBe('');
+    });
+
+    it('desligar "Receber lembrete" no cadastro grava reminder falso, sem confirmação (AC-CG-62)', async () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
       await click(addButton());
       await fillNew('Vacina', 3, '2026-11-09', '08:00');
@@ -477,23 +627,42 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(all('dialog[open]')).toHaveLength(1);
     });
 
-    it('remarcar muda o compromisso de lugar, o calendário vai ao dia novo, e o "Desfazer" restaura e volta ao dia de antes (AC-CG-60)', async () => {
+    it('AC-R27-29: o detalhe traz o ícone e o nome do compromisso e os fatos em lista com rótulo; "Remarcar" é a única ação principal e "Excluir compromisso" é um link no corpo', async () => {
+      await open('cg_0001', '/cuidador/rotina/agenda');
+      const apt = app.db.careAppointments.find((a) => a.elderId === app.context.elderId() && a.at.startsWith('2026-11-05')) as { id: string; title: string };
+      await pickDay('2026-11-05');
+      await click(all('app-cg-row button').find((b) => text(b).includes(apt.title)));
+      expect(inSheet('[data-role="detail-kind"] use').getAttribute('href')).toMatch(/^icons\/sprite\.svg#i-/);
+      expect(text(inSheet('[data-role="detail-kind"]')).length).toBeGreaterThan(0);
+      expect(Array.from(sheet().querySelectorAll('dl.cg-facts dt')).map(text)[0]).toBe('Quando');
+      expect(text(inSheet('[data-role="detail-when"]'))).toMatch(/qui, 05\/11, às \d\d:\d\d/);
+      // Rodapé: uma principal ("Remarcar") e a ação segura de leitura ("Fechar").
+      expect(Array.from(sheet().querySelectorAll('.cg-sheet__footer button')).map(text)).toEqual(['Remarcar', 'Fechar']);
+      expect(sheet().querySelectorAll('.cg-sheet__footer .btn--primary')).toHaveLength(1);
+      expect(inSheet('[data-role="ask-remove"]').closest('.cg-sheet__body')).not.toBeNull();
+      await click(sheetButton('Fechar'));
+      expect(all('dialog[open]')).toHaveLength(0);
+    });
+
+    it('AC-R27-147: remarcar mostra só o "Quando", preenchido; muda o compromisso de lugar, o calendário vai ao dia novo, e o "Desfazer" restaura (AC-CG-60)', async () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
       const apt = app.db.careAppointments.find((a) => a.elderId === app.context.elderId() && a.at.startsWith('2026-11-05')) as { id: string; title: string; at: string };
       await pickDay('2026-11-05');
       await click(all('app-cg-row button').find((b) => text(b).includes(apt.title)));
       await click(sheetButton('Remarcar'));
+      // AC-R27-30: uma folha por vez (o detalhe fechou antes de o formulário abrir).
+      expect(all('dialog[open]')).toHaveLength(1);
       expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Remarcar compromisso');
-      // CXC-018: remarcar abre só o dia e a hora; o nome do compromisso aparece como texto e o resto não é pedido de novo.
+      // CXC-018: remarcar abre só o "Quando"; o ícone e o nome do compromisso aparecem como texto e o resto não é pedido de novo.
       expect(text(inSheet('[data-role="reschedule-what"]'))).toBe(apt.title);
+      expect(inSheet('[data-role="reschedule-what"] use').getAttribute('href')).toMatch(/^icons\/sprite\.svg#i-/);
       expect(sheet().querySelector('#apt-title')).toBeNull();
       expect(sheet().querySelector('#apt-kind')).toBeNull();
       expect(sheet().querySelector('#apt-place')).toBeNull();
-      expect(sheet().querySelectorAll('app-form-field')).toHaveLength(2);
-      // O dia e a hora de antes já vêm preenchidos.
-      expect(inSheet<HTMLInputElement>('#apt-date').value).toBe('2026-11-05');
-      await type(inSheet<HTMLInputElement>('#apt-date'), '2026-11-06');
-      await type(inSheet<HTMLInputElement>('#apt-time'), '15:00');
+      expect(sheet().querySelectorAll('app-form-field')).toHaveLength(1);
+      // A data e a hora atuais do compromisso já vêm preenchidas.
+      expect(inSheet<HTMLInputElement>('#apt-when').value).toBe(apt.at.slice(0, 16));
+      await type(inSheet<HTMLInputElement>('#apt-when'), '2026-11-06T15:00');
       await click(sheetButton('Salvar novo horário'));
       expect(app.db.careAppointments.get(apt.id)?.at).toBe('2026-11-06T15:00:00-03:00');
       // O calendário foi ao dia novo e o compromisso está lá.
@@ -509,30 +678,35 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(all('.routine-selected app-cg-row').some((r) => text(r).includes(apt.title))).toBe(true);
     });
 
-    it('tirar da agenda: folha com o efeito, foco em "Voltar", e só depois de confirmar o compromisso sai (AC-CG-61)', async () => {
+    it('AC-R27-25 e 28: excluir pede confirmação com o efeito escrito, o foco em "Manter compromisso", e só depois de confirmar o compromisso sai (AC-CG-61)', async () => {
       await open('cg_0001', '/cuidador/rotina/agenda');
       const apt = app.db.careAppointments.find((a) => a.elderId === app.context.elderId() && a.at.startsWith('2026-11-05')) as { id: string; title: string };
       await pickDay('2026-11-05');
       await click(all('app-cg-row button').find((b) => text(b).includes(apt.title)));
-      await click(sheetButton('Tirar da agenda'));
-      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Tirar este compromisso da agenda?');
-      expect(text(sheet())).toContain('Ele some da sua agenda e dos lembretes.');
-      expect(text(document.activeElement)).toBe('Voltar');
+      await click(sheetButton('Excluir compromisso'));
+      expect(all('dialog[open]')).toHaveLength(1);
+      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Excluir este compromisso?');
+      expect(text(inSheet('[data-role="remove-what"]'))).toContain(apt.title);
+      expect(text(sheet())).toContain('O compromisso será excluído da sua agenda e dos lembretes.');
+      // O foco inicial fica na ação segura, que leva o nome do objeto (nunca "Sim", "OK" nem "Voltar").
+      expect(text(document.activeElement)).toBe('Manter compromisso');
+      expect(Array.from(sheet().querySelectorAll('.cg-sheet__footer button')).map(text)).toEqual(['Excluir compromisso', 'Manter compromisso']);
+      expect(inSheet('[data-role="remove"]').classList.contains('btn--danger-quiet')).toBe(true);
       expect(app.db.careAppointments.get(apt.id)).toBeDefined();
-      // Voltar não tira nada.
-      await click(sheetButton('Voltar'));
+      // Manter não exclui nada.
+      await click(sheetButton('Manter compromisso'));
       expect(app.db.careAppointments.get(apt.id)).toBeDefined();
-      // Confirmar tira.
+      // Confirmar exclui.
       await click(all('app-cg-row button').find((b) => text(b).includes(apt.title)));
-      await click(sheetButton('Tirar da agenda'));
-      await click(sheetButton('Tirar da agenda'));
+      await click(sheetButton('Excluir compromisso'));
+      await click(inSheet('[data-role="remove"]'));
       expect(app.db.careAppointments.get(apt.id)).toBeUndefined();
       expect(all('app-cg-row').some((r) => text(r).includes(apt.title))).toBe(false);
       // O dia continua aberto, agora sem o compromisso (e sem a marca de consulta).
       expect(selectedHeading()).toBe('Amanhã, 5 de novembro');
       expect(q('[data-date="2026-11-05"]')?.getAttribute('aria-label')).not.toContain('Consulta');
       const toast = TestBed.inject(ToastService).toasts()[0];
-      expect(toast?.message).toBe('Compromisso retirado.');
+      expect(toast?.message).toBe('Compromisso excluído.');
       // A pessoa foi para outro dia antes de desfazer: o "Desfazer" devolve o compromisso e o calendário volta ao dia dele.
       await pickDay('2026-11-08');
       toast?.action?.run();
@@ -660,13 +834,12 @@ describe('Rotina (UX C5 e C6)', () => {
       await click(all('app-cg-row button').find((b) => text(b).includes(apt.title)));
       expect(sheet().querySelector('.cg-sheet__title')?.textContent).toContain(apt.title);
       await click(sheetButton('Remarcar'));
-      await type(inSheet<HTMLInputElement>('#apt-date'), '2026-11-06');
-      await type(inSheet<HTMLInputElement>('#apt-time'), '15:00');
+      await type(inSheet<HTMLInputElement>('#apt-when'), '2026-11-06T15:00');
       await click(sheetButton('Salvar novo horário'));
       expect(app.db.careAppointments.get(apt.id)?.at).toBe('2026-11-06T15:00:00-03:00');
       expect(all('main h2.routine-day').map(text)).toContain('sex, 06/11');
       await click(buttonByText('Adicionar compromisso'));
-      expect(inSheet<HTMLInputElement>('#apt-date').value).toBe('');
+      expect(inSheet<HTMLInputElement>('#apt-when').value).toBe('');
     });
   });
 
@@ -690,34 +863,59 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(buttonByText('Adicionar remédio')).toBeDefined();
     });
 
-    it('"Dei" grava a marcação com remédio, dia, horário previsto e agora; continua depois de recarregar (AC-CG-65)', async () => {
+    const boxes = (): HTMLInputElement[] => all<HTMLInputElement>('app-cg-dose input.cg-dose__input');
+
+    it('AC-R27-12: marcar a caixa "Administrado" grava a tomada com remédio, dia, horário previsto e agora; avisa por 8 s com "Desfazer"; continua depois de recarregar (AC-CG-65)', async () => {
       await open('cg_0001', '/cuidador/rotina/remedios', { time: '12:05' });
       const before = app.db.doseChecks.size();
-      await click(all('app-cg-dose button').find((b) => b.getAttribute('aria-label')?.startsWith('Dei o ')));
+      const pending = boxes().find((b) => !b.checked) as HTMLInputElement;
+      const name = pending.getAttribute('aria-label') ?? '';
+      expect(name).toMatch(/^Administrado: .+, das \d{2}:\d{2}$/);
+      await click(pending);
       expect(app.db.doseChecks.size()).toBe(before + 1);
       const check = app.db.doseChecks.list()[app.db.doseChecks.size() - 1];
       expect(check?.date).toBe('2026-11-04');
       expect(check?.time).toMatch(/^\d{2}:\d{2}$/);
       expect(check?.givenAt).toBe('2026-11-04T12:05:00-03:00');
-      expect(text(q('.cg-dose.is-given:last-of-type, .cg-dose.is-given'))).toContain('Dado às');
-      expect(q('.routine-progress app-cg-progress-ring')?.getAttribute('aria-label')).toBe('3 de 4 dados');
+      // A linha passa a mostrar o visto e "Administrado às 12:05", e a caixa é a MESMA, agora marcada.
+      const row = boxes().find((b) => b.getAttribute('aria-label') === name)?.closest('.cg-dose');
+      expect(row?.classList.contains('is-given')).toBe(true);
+      expect(text(row?.querySelector('.cg-dose__label'))).toBe('Administrado às 12:05');
+      expect(row?.querySelector('.cg-dose__tick')).not.toBeNull();
+      // AC-R27-17: o anel diz "administrados".
+      expect(q('.routine-progress app-cg-progress-ring')?.getAttribute('aria-label')).toBe('3 de 4 administrados');
+      const toast = TestBed.inject(ToastService).toasts()[0];
+      expect(toast?.message).toMatch(/^Registrado às 12:05: .+\.$/);
+      expect(toast?.durationMs).toBe(8000);
+      expect(toast?.action?.label).toBe('Desfazer');
       // Recarrega o app com o mesmo armazenamento (sem gerar o seed de novo).
       const local = app.local;
       TestBed.resetTestingModule();
       app = await bootCaregiverApp('cg_0001', { url: '/cuidador/rotina/remedios', time: '12:05', local, seed: false });
-      expect(q('.routine-progress app-cg-progress-ring')?.getAttribute('aria-label')).toBe('3 de 4 dados');
+      expect(q('.routine-progress app-cg-progress-ring')?.getAttribute('aria-label')).toBe('3 de 4 administrados');
     });
 
-    it('"Desfazer" remove sem confirmar; "Dei em outro horário" troca só o givenAt (AC-CG-66)', async () => {
+    it('AC-R27-13 e 19: desmarcar apaga a tomada sem confirmar; "Alterar horário" troca só o givenAt (AC-CG-66, S-06)', async () => {
       await open('cg_0001', '/cuidador/rotina/remedios', { time: '12:05' });
-      const undo = all<HTMLButtonElement>('app-cg-dose button').find((b) => b.getAttribute('aria-label')?.startsWith('Desfazer'));
       const before = app.db.doseChecks.size();
-      await click(undo);
+      // Não existe link "Desfazer" dentro da linha: desmarcar a caixa é o desfazer.
+      expect(all('app-cg-dose .cg-dose__undo')).toHaveLength(0);
+      expect(all('app-cg-dose button').map(text).some((label) => /Desfazer/.test(label))).toBe(false);
+      const given = boxes().filter((b) => b.checked);
+      expect(given.length).toBeGreaterThan(1);
+      await click(given[0]);
       expect(app.db.doseChecks.size()).toBe(before - 1);
       expect(all('dialog[open]')).toHaveLength(0);
-      // A linha dada que sobrou abre a folha do outro horário.
-      await click(buttonByText('Dei em outro horário: Omeprazol das 07:30') ?? all<HTMLElement>('button').find((b) => text(b).startsWith('Dei em outro horário')));
-      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Dei em outro horário');
+      expect(toastMessages().some((m) => /^Registro desfeito: .+ das \d{2}:\d{2}\.$/.test(m))).toBe(true);
+      expect(q('.routine-progress app-cg-progress-ring')?.getAttribute('aria-label')).toBe('1 de 4 administrados');
+      // A linha marcada que sobrou tem "Alterar horário" (com o remédio e a hora para o leitor de tela), que abre a folha.
+      const edit = all<HTMLButtonElement>('app-cg-dose .cg-dose__edit');
+      expect(edit).toHaveLength(1);
+      expect(text(edit[0])).toMatch(/^Alterar horário: .+ das \d{2}:\d{2}$/);
+      await click(edit[0]);
+      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Alterar o horário da administração');
+      expect(text(sheet().querySelector('.cg-sheet__lead'))).toMatch(/, previsto para as \d{2}:\d{2}\.$/);
+      expect(Array.from(sheet().querySelectorAll('.cg-sheet__footer button')).map(text)).toEqual(['Salvar horário', 'Cancelar']);
       const field = inSheet<HTMLInputElement>('#dose-time');
       expect(field.value).toMatch(/^\d{2}:\d{2}$/);
       await type(field, '09:20');
@@ -728,13 +926,43 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(all('dialog[open]')).toHaveLength(0);
     });
 
-    it('"Dei em outro horário" recusa hora de hoje que ainda não chegou', async () => {
+    it('AC-R27-19: "Alterar o horário da administração" recusa hora de hoje que ainda não chegou, com o erro junto do campo', async () => {
       await open('cg_0001', '/cuidador/rotina/remedios', { time: '12:05' });
-      await click(all<HTMLElement>('button').find((b) => text(b).startsWith('Dei em outro horário')));
+      await click(all<HTMLElement>('app-cg-dose .cg-dose__edit')[0]);
       await type(inSheet<HTMLInputElement>('#dose-time'), '18:00');
       await click(sheetButton('Salvar horário'));
-      expect(text(sheet())).toContain('Escolha uma hora que já passou.');
+      const error = inSheet('app-form-field .field__error');
+      expect(text(error)).toBe('Erro: Esta hora ainda não chegou. Informe a hora em que o remédio foi administrado.');
+      expect(inSheet<HTMLInputElement>('#dose-time').getAttribute('aria-invalid')).toBe('true');
       expect(all('dialog[open]')).toHaveLength(1);
+      // Hora vazia também tem a sua frase, sem a palavra "Dei".
+      await type(inSheet<HTMLInputElement>('#dose-time'), '');
+      await click(sheetButton('Salvar horário'));
+      expect(text(inSheet('app-form-field .field__error'))).toBe('Erro: Informe a hora em que o remédio foi administrado.');
+    });
+
+    it('AC-R27-10: a palavra "Dei" não existe na aba Remédios (texto, botão, rótulo acessível nem título de folha)', async () => {
+      await open('cg_0001', '/cuidador/rotina/remedios', { time: '12:05' });
+      const labels = all('[aria-label]').map((el) => el.getAttribute('aria-label') ?? '');
+      expect([text(q('main')), ...labels].some((value) => /\bDei\b|\bDado às\b/.test(value))).toBe(false);
+      await click(all<HTMLElement>('app-cg-dose .cg-dose__edit')[0]);
+      expect(text(sheet())).not.toMatch(/\bDei\b|\bdeu\b/);
+    });
+
+    it('AC-R27-18 e 21: a ordem das linhas não muda ao marcar nem ao desmarcar, e as tomadas já gravadas vêm marcadas com a hora gravada', async () => {
+      await open('cg_0001', '/cuidador/rotina/remedios', { time: '12:05' });
+      const order = (): string[] => boxes().map((b) => b.getAttribute('aria-label') ?? '');
+      const start = order();
+      // As tomadas da semente aparecem marcadas, sem migração, com a hora que foi gravada.
+      const seeded = app.db.doseChecks.query((d) => d.date === '2026-11-04');
+      expect(boxes().filter((b) => b.checked)).toHaveLength(seeded.length);
+      expect(all('.cg-dose.is-given .cg-dose__at').map(text).sort()).toEqual(seeded.map((d) => `às ${d.givenAt.slice(11, 16)}`).sort());
+      await click(boxes().find((b) => !b.checked));
+      expect(order()).toEqual(start);
+      const realNow = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1500);
+      await click(boxes().filter((b) => b.checked)[0]);
+      realNow.mockRestore();
+      expect(order()).toEqual(start);
     });
 
     it('adicionar remédio: nome, dose e horário; entra em "Todos os remédios" e as doses de hoje aparecem (AC-CG-67)', async () => {
@@ -767,14 +995,23 @@ describe('Rotina (UX C5 e C6)', () => {
       await type(inSheet<HTMLInputElement>('#med-dosage'), '10 mg');
       await click(sheetButton('Salvar remédio'));
       const errors = all('app-cg-sheet .field__error').map(text);
-      expect(errors.some((e) => e.includes('Informe o nome do remédio.'))).toBe(true);
-      expect(errors.some((e) => e.includes('Escolha pelo menos um horário.'))).toBe(true);
-      expect(text(inSheet('app-error-summary'))).toContain('Há 2 pontos para corrigir');
+      expect(errors).toEqual(['Erro: Informe o nome do remédio.', 'Erro: Escolha pelo menos um horário para o remédio.']);
+      // AC-R27-163: o erro do grupo de horários usa o MESMO bloco dos outros (ícone e texto), ligado ao grupo.
+      const timesError = inSheet('#med-times .field__error');
+      expect(timesError.querySelector('svg.icon')).not.toBeNull();
+      expect(inSheet('#med-times').getAttribute('aria-describedby')).toBe(timesError.id);
+      // O resumo lista os erros com a mesma frase e o link para o campo, e o foco vai ao primeiro campo (AC-R27-160).
+      expect(text(inSheet('.error-summary__title'))).toBe('Confira 2 campos antes de salvar');
+      expect(Array.from(sheet().querySelectorAll('.error-summary__list a')).map((a) => `${a.getAttribute('href')} ${text(a)}`)).toEqual([
+        '#med-name Informe o nome do remédio.',
+        '#med-times Escolha pelo menos um horário para o remédio.',
+      ]);
+      expect(document.activeElement).toBe(inSheet('#med-name'));
       expect(inSheet<HTMLInputElement>('#med-dosage').value).toBe('10 mg');
       expect(app.db.medications.find((m) => m.dosage === '10 mg')).toBeUndefined();
       await type(inSheet<HTMLInputElement>('#med-other'), '');
       await click(sheetButton('Incluir horário'));
-      expect(text(sheet())).toContain('Informe uma hora no formato 08:00.');
+      expect(text(sheet())).toContain('Informe a hora com quatro números, por exemplo 08:00.');
     });
 
     it('a chave "em uso" desligada põe em pausa: sai de Hoje, o histórico fica e não existe apagar (AC-CG-68)', async () => {
@@ -799,11 +1036,11 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(all('button, a').filter((b) => /apagar|excluir|remover|deletar/i.test(text(b)))).toHaveLength(0);
     });
 
-    it('sem remédio cadastrado: o vazio com "Cadastrar um remédio"; sem dose hoje: "Hoje não há remédios para dar." (AC-CG-69)', async () => {
+    it('sem remédio cadastrado: o vazio com "Cadastrar um remédio"; sem dose hoje: "Não há remédios previstos para hoje." (AC-CG-69)', async () => {
       await open('cg_0001', '/cuidador/rotina/remedios');
       app.db.medications.updateWhere((m) => m.elderId === app.context.elderId(), { active: false });
       await flush();
-      expect(text(q('main'))).toContain('Hoje não há remédios para dar.');
+      expect(text(q('main'))).toContain('Não há remédios previstos para hoje.');
       app.db.medications.removeWhere((m) => m.elderId === app.context.elderId());
       await flush();
       expect(text(q('.empty__title'))).toBe('Você ainda não cadastrou remédios');
@@ -821,7 +1058,7 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(text(q('main'))).not.toMatch(NEVER_HERE);
     });
 
-    it('João (pouca familiaridade digital) vê as doses na variante grande: hora em 22 px e Dei de 96 px (UX C6, por pessoa)', async () => {
+    it('AC-R27-11: João (pouca familiaridade digital) vê as doses na variante grande: hora em 22 px e faixa de marcação de 56 px (UX C6, por pessoa)', async () => {
       await open('cg_0003', '/cuidador/rotina/remedios');
       expect(all('.cg-dose').length).toBeGreaterThan(0);
       expect(all('.cg-dose').every((d) => d.classList.contains('cg-dose--large'))).toBe(true);
@@ -829,12 +1066,16 @@ describe('Rotina (UX C5 e C6)', () => {
       expect(all('.cg-dose--large')).toHaveLength(0);
     });
 
-    it('a dose cujo horário passou fica em âmbar suave, com relógio, e "Dei" continua (AC-CG-71)', async () => {
+    it('AC-R27-15: a dose cujo horário passou fica em âmbar suave, com relógio e texto próprio, e a caixa continua disponível (AC-CG-71)', async () => {
       await open('cg_0003', '/cuidador/rotina/remedios', { time: '13:00' });
       const late = q('.cg-dose.is-late');
-      expect(text(late)).toContain('Ainda não anotado');
+      expect(text(late)).toContain('Ainda não registrado');
       expect(text(late)).not.toMatch(/passou/i);
-      expect(late?.querySelector('button.btn')?.getAttribute('aria-label')).toContain('Dei o ');
+      expect(late?.querySelector('.cg-dose__state svg.icon')).not.toBeNull();
+      const input = late?.querySelector<HTMLInputElement>('input.cg-dose__input');
+      expect(input?.checked).toBe(false);
+      expect(input?.disabled).toBe(false);
+      expect(input?.getAttribute('aria-label')).toMatch(/^Administrado: /);
       expect(all('.cg-note--error')).toHaveLength(0);
     });
   });

@@ -2,8 +2,10 @@ import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { formatNumber } from '../../../../core/format/format';
 import { ServiceRequest } from '../../../../core/models';
 import { CaregiverNetworkService } from '../../../../core/network/caregiver-network.service';
+import { WELL_RATED_MIN_AVERAGE, WELL_RATED_MIN_EVALUATIONS } from '../../../../core/rules/arp';
 import { IconComponent } from '../../../../shared/ui/display/icon.component';
 import { FormFieldComponent } from '../../../../shared/ui/forms/form-field.component';
 import { NxInputDirective } from '../../../../shared/ui/forms/input.directive';
@@ -14,6 +16,7 @@ import { ContactDialogService } from '../../state/contact-dialog.service';
 import { COPY_NUMBER_FAILED, NUMBER_COPIED } from '../../state/copy-feedback';
 import { CgChoice, CgChoiceGroupComponent } from '../../ui/cg-choice-group.component';
 import { CgEmptyComponent } from '../../ui/cg-empty.component';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgIconBadgeComponent } from '../../ui/cg-icon-badge.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
@@ -38,7 +41,7 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
  * "Atende em casa", o selo de bem avaliado (texto do núcleo, `wellRatedLabel`), a nota (só com 5 avaliações ou mais), o aviso de que a Nexus organiza e o pagamento é direto,
  * as condições e o telefone do profissional com **Copiar número**. NÃO mostra faixa de monitoramento, taxa de recusa, comissão,
  * disponibilidade nem comentários de avaliação (S-18 e S-30). Profissional sem a cláusula de proteção de dados não recebe pedido
- * pelo app (S-19). Suspenso, descredenciado ou inexistente: "Não encontramos este profissional.", sem dizer se existe. O pedido
+ * pelo app (S-19). Suspenso, descredenciado ou inexistente: "Este profissional não foi encontrado.", sem dizer se existe. O pedido
  * leva ao profissional só nome, contato e o que a pessoa precisa, nunca dado de saúde (RN-LGPD-13).
  */
 @Component({
@@ -50,6 +53,7 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
     NxInputDirective,
     CgChoiceGroupComponent,
     CgEmptyComponent,
+    CgFieldErrorComponent,
     CgHeroComponent,
     CgIconBadgeComponent,
     CgNoteComponent,
@@ -83,7 +87,7 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
             @if (p.homeCare || p.wellRated) {
               <p class="cg-tags">
                 @if (p.wellRatedLabel; as sealText) {
-                  <app-cg-seal tone="gold" icon="award" data-role="well-rated">{{ sealText }}</app-cg-seal>
+                  <app-cg-seal tone="gold" icon="award" size="lg" data-role="well-rated">{{ sealText }}</app-cg-seal>
                 }
                 @if (p.homeCare) {
                   <app-cg-seal tone="care" icon="house">Atende em casa</app-cg-seal>
@@ -94,6 +98,10 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
               <app-cg-stars [value]="p.average" />
               <span>{{ rating(p) }}</span>
             </p>
+            @if (p.wellRated) {
+              <!-- O fato que sustenta o selo fica junto dele (AC-R27-64); nenhum texto diz "recomendado" nem "melhor". -->
+              <p class="cg-meta" data-role="well-rated-why">{{ sealWhy }}</p>
+            }
             @if (p.councilLabel) {
               <p class="cg-muted" data-role="council">Registro: {{ p.councilLabel }}</p>
             }
@@ -122,8 +130,8 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
 
         @if (!p.canRequest) {
           <app-cg-note variant="soft" icon="info" data-role="no-request">
-            No momento não é possível pedir este profissional pelo app. A equipe pode ajudar.
-            <button cgNoteActions type="button" class="cg-link-btn" (click)="talk()">Falar com a gente</button>
+            No momento, não é possível solicitar este profissional pelo aplicativo. A nossa equipe pode ajudar.
+            <button cgNoteActions type="button" class="cg-link-btn" (click)="talk()">Fale conosco</button>
           </app-cg-note>
         } @else if (sent()) {
           <!-- A faixa de "pedido enviado" já está no alto da ficha. -->
@@ -134,7 +142,7 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
           </app-cg-note>
         } @else {
           <div class="cg-action-bar">
-            <button type="button" class="btn btn--primary" data-role="request" (click)="openSheet(p.homeCare)">Pedir serviço</button>
+            <button type="button" class="btn btn--primary" data-role="request" (click)="openSheet(p.homeCare)">Solicitar serviço</button>
           </div>
         }
 
@@ -157,29 +165,26 @@ const SENT_MESSAGE = 'Pedido enviado. A equipe avisa você quando o profissional
         </section>
       </div>
 
-      <app-cg-sheet heading="Pedir serviço" [(open)]="sheetOpen">
+      <app-cg-sheet heading="Solicitar serviço" [lead]="'Para ' + p.name + ', ' + p.specialtyLabel + '.'" [(open)]="sheetOpen">
         <app-form-field label="O que você precisa?" [error]="needError()" controlId="request-need">
           <textarea appInput rows="3" maxlength="280" [value]="need()" (input)="onNeed($event)"></textarea>
         </app-form-field>
         <app-cg-choice-group legend="Onde?" [options]="modalityOptions()" [(value)]="modality" />
         @if (modalityError(); as error) {
-          <span class="field__error" data-role="modality-error">
-            <svg appIcon="circle-alert" size="sm"></svg>
-            <span><span class="sr-only">Erro: </span>{{ error }}</span>
-          </span>
+          <app-cg-field-error data-role="modality-error">{{ error }}</app-cg-field-error>
         }
-        <p data-role="summary">{{ summary }}</p>
+        <p class="cg-meta" data-role="summary">{{ summary }}</p>
         @if (sendError(); as error) {
-          <app-cg-note variant="error" data-role="send-error">{{ error }}</app-cg-note>
+          <app-cg-note cgSheetStatus variant="error" compact data-role="send-error">{{ error }}</app-cg-note>
         }
         <ng-container cgSheetActions>
           <button type="button" class="btn btn--primary" data-role="send" (click)="send(p.id)">Enviar pedido</button>
-          <button type="button" class="cg-link-btn" (click)="sheetOpen.set(false)">Voltar</button>
+          <button type="button" class="cg-link-btn" (click)="sheetOpen.set(false)">Cancelar</button>
         </ng-container>
       </app-cg-sheet>
     } @else {
       <app-cg-hero title="Profissional" backLink="/cuidador/rede/buscar" backLabel="Buscar" />
-      <app-cg-empty illustration="network" [headingLevel]="2" title="Não encontramos este profissional.">
+      <app-cg-empty illustration="network" [headingLevel]="2" title="Este profissional não foi encontrado.">
         <a class="btn" routerLink="/cuidador/rede/buscar">Voltar para a busca</a>
       </app-cg-empty>
     }
@@ -197,6 +202,8 @@ export class ProviderPage {
   protected readonly summary = REQUEST_SUMMARY;
   protected readonly sentMessage = SENT_MESSAGE;
   protected readonly copyFallback = COPY_NUMBER_FAILED;
+  /** Por que o selo existe, com os números da regra do núcleo (a tela não refaz a conta, só a explica). */
+  protected readonly sealWhy = `Selo dado a quem tem nota média de ${formatNumber(WELL_RATED_MIN_AVERAGE, 1)} ou mais, em pelo menos ${WELL_RATED_MIN_EVALUATIONS} avaliações de famílias atendidas.`;
 
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   private readonly providerId = computed(() => this.params().get('id') ?? '');

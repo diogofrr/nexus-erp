@@ -60,6 +60,9 @@ export function normalizeTimes(times: readonly string[]): string[] {
   return [...new Set(times)].sort();
 }
 
+/** Hora mal escrita (docs/22-rodada-ux.md, F.6, catálogo 11): a mesma frase no campo e no serviço. */
+export const TIME_FORMAT_TEXT = 'Informe a hora com quatro números, por exemplo 08:00.';
+
 export class MedicationError extends Error {
   constructor(
     message: string,
@@ -73,7 +76,7 @@ export class MedicationError extends Error {
 /**
  * Remédios da pessoa idosa no aplicativo do cuidador (RN-USR-07, RN-USR-09, S-32). O app só ajuda a lembrar: não
  * orienta dose, não pede motivo nem condição de saúde. **Nunca apaga um remédio**: pausa (`active: false`) e mantém
- * as marcações do passado. "Dei em outro horário" muda só o `givenAt` de uma marcação que já existe (S-06); marcar,
+ * as marcações do passado. "Alterar o horário da administração" muda só o `givenAt` de uma marcação que já existe (S-06); marcar,
  * desfazer e a lista do dia são do `DoseCheckService` do núcleo.
  */
 @Injectable({ providedIn: 'root' })
@@ -117,19 +120,19 @@ export class MedicationService {
   }
 
   /**
-   * "Dei em outro horário": troca a hora em que a dose foi dada. Não dá para dar uma dose de hoje depois de agora.
+   * "Alterar o horário da administração": troca a hora em que a dose foi administrada. Uma dose de hoje não pode ficar depois de agora.
    * A dose continua a mesma (mesmo remédio, dia e horário previsto).
    */
   changeGivenTime(checkId: ID, time: string): DoseCheck {
     this.ownership.assertDoseCheck(checkId);
     const check = this.db.doseChecks.require(checkId);
     if (!isTimeOfDay(time)) {
-      throw new MedicationError('Informe uma hora no formato 08:00.', ['time_format']);
+      throw new MedicationError(TIME_FORMAT_TEXT, ['time_format']);
     }
     const givenAt = toIsoDateTime(check.date, time);
     const now = this.clock.now();
     if (dateOf(now) === check.date && time > timeOf(now)) {
-      throw new MedicationError('Escolha uma hora que já passou.');
+      throw new MedicationError('Esta hora ainda não chegou. Informe a hora em que o remédio foi administrado.');
     }
     return this.db.doseChecks.update(checkId, { givenAt });
   }
@@ -137,7 +140,7 @@ export class MedicationService {
   private assertValid(input: MedicationInput): void {
     const problems = medicationProblems(input);
     if (problems.length > 0) {
-      throw new MedicationError('Não foi possível salvar o remédio.', problems);
+      throw new MedicationError('O remédio não foi salvo: confira os campos.', problems);
     }
   }
 }

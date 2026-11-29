@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, input, 
 import { IconComponent } from '@shared/ui';
 import { copyOrSelect } from '../../../../shared/ui/util/clipboard';
 import { COPY_NUMBER_FAILED, NUMBER_COPIED } from '../../state/copy-feedback';
-import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgSheetComponent } from '../../ui/cg-sheet.component';
 import { HelpNumber, NO_CALL_IN_PROTOTYPE } from '../state/help-numbers';
 
@@ -18,7 +17,7 @@ import { HelpNumber, NO_CALL_IN_PROTOTYPE } from '../state/help-numbers';
  */
 @Component({
   selector: 'app-call-number-sheet',
-  imports: [CgSheetComponent, CgNoteComponent, IconComponent],
+  imports: [CgSheetComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -37,18 +36,19 @@ import { HelpNumber, NO_CALL_IN_PROTOTYPE } from '../state/help-numbers';
     `,
   ],
   template: `
-    <app-cg-sheet [heading]="heading()" [(open)]="open">
+    <app-cg-sheet [heading]="heading()" size="sm" [(open)]="open">
       @if (help(); as item) {
         <p class="cg-muted">{{ item.about }}</p>
         <p class="call__number" data-role="call-number" #numberEl>{{ item.number }}</p>
+        <!-- O aviso de protótipo é uma frase pequena sob o número, não um aviso em caixa. -->
+        <p class="cg-meta" data-role="call-notice">{{ notice }}</p>
         <p class="call__status" role="status" aria-live="polite" data-role="call-feedback">{{ feedback() }}</p>
-        <app-cg-note variant="soft" icon="info">{{ notice }}</app-cg-note>
       }
       <ng-container cgSheetActions>
         <button type="button" class="btn btn--primary" (click)="copy()">
           <svg appIcon="copy" size="sm"></svg>Copiar número
         </button>
-        <button type="button" class="cg-link-btn" (click)="open.set(false)">Voltar</button>
+        <button type="button" class="cg-link-btn" (click)="open.set(false)">Fechar</button>
       </ng-container>
     </app-cg-sheet>
   `,

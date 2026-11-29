@@ -570,7 +570,10 @@ const CONTROLS = [
   { selector: /\.cg-mood__option$/, name: 'opção de humor' },
   { selector: /\.cg-rating__score$/, name: 'nota de 1 a 5' },
   { selector: /\.cg-text-size__option$/, name: 'opção de tamanho da letra' },
-  { selector: /\.cg-dose__action$/, name: 'botão Dei' },
+  // Rodada de 27/11/2026 (lote B1): a caixa "Administrado" (AC-R27-11), o ladrilho do compromisso por ícone e o fechar da folha.
+  { selector: /label\.cg-dose__check$/, name: 'caixa de marcação Administrado' },
+  { selector: /\.cg-kind$/, name: 'compromisso por ícone' },
+  { selector: /\.cg-sheet__close$/, name: 'fechar da folha' },
   { selector: /\.cg-card--link$|\.cg-card__link$/, name: 'cartão que é link' },
 ];
 const HEIGHT_PROPS = ['min-height', 'height', 'min-block-size', 'block-size'];

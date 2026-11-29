@@ -76,9 +76,9 @@ describe('CaregiverService.update: as mesmas regras do Meu perfil na edição pe
 
   it('data de nascimento que não existe e nome longo demais são recusados; o mesmo na pessoa idosa', () => {
     const { service, fieldsOf } = setup();
-    expect(() => service.update(ANA, { ...fieldsOf(ANA), birthDate: '1981-02-30' })).toThrow('Escolha uma data que exista.');
-    expect(() => service.update(ANA, { ...fieldsOf(ANA), fullName: 'A'.repeat(121) })).toThrow('Escreva até 120 caracteres.');
-    expect(() => service.updateElder(ANA, { fullName: 'Dona Alice', birthDate: '2026-02-30', dependency: 'partial' })).toThrow('Escolha uma data que exista.');
-    expect(() => service.updateElder(ANA, { fullName: 'B'.repeat(121), birthDate: '1940-05-10', dependency: 'partial' })).toThrow('Escreva até 120 caracteres.');
+    expect(() => service.update(ANA, { ...fieldsOf(ANA), birthDate: '1981-02-30' })).toThrow('Esta data não existe. Confira o dia e o mês.');
+    expect(() => service.update(ANA, { ...fieldsOf(ANA), fullName: 'A'.repeat(121) })).toThrow('O texto passou do limite. Escreva até 120 caracteres.');
+    expect(() => service.updateElder(ANA, { fullName: 'Dona Alice', birthDate: '2026-02-30', dependency: 'partial' })).toThrow('Esta data não existe. Confira o dia e o mês.');
+    expect(() => service.updateElder(ANA, { fullName: 'B'.repeat(121), birthDate: '1940-05-10', dependency: 'partial' })).toThrow('O texto passou do limite. Escreva até 120 caracteres.');
   });
 });

@@ -9,9 +9,10 @@ import { FREE_TEXT_MAX_CHARS, tooLongText } from '@core/rules/text-limits';
 import { ZARIT_BANDS, zaritBandInfo } from '@core/rules/zarit';
 import { MessagesService } from '../../../messages/state/messages.service';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
+import { failureText } from '../../state/copy-feedback';
 import { dayMonth, dayMonthOrYear } from '../../state/day-format';
-import { shortName, withArticle, withArticleOf } from '../../state/people-format';
-import { WellbeingCheckService } from '@core/care/wellbeing-check.service';
+import { withArticle, withArticleOf } from '../../state/people-format';
+import { WellbeingCheckService, WellbeingError } from '@core/care/wellbeing-check.service';
 import { CgTrendItem } from '../../ui/cg-trend.component';
 import { MoodValue, moodLabel } from '../../ui/cg-mood.component';
 import {
@@ -191,13 +192,17 @@ export class WellbeingViewService {
       .map((w) => ({ id: w.id, dateLabel: dayMonth(w.date), label: moodLabel(w.mood) }));
   });
 
-  /** Anota o humor de hoje (a autorização é conferida na borda do serviço do humor). */
+  /**
+   * Registra o humor de hoje (a autorização é conferida na borda do serviço do humor). Só a frase de um erro de DOMÍNIO
+   * conhecido (`WellbeingError`, já escrita para a pessoa) vai para a tela; qualquer outra exceção vira a frase única de
+   * falha de sistema, nunca a mensagem crua (AC-R27-161).
+   */
   recordMood(mood: MoodValue): { ok: true } | { ok: false; error: string } {
     try {
       this.moods.record(this.ctx.requireCaregiverId(), mood);
       return { ok: true };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : 'Não foi possível anotar agora.' };
+      return { ok: false, error: error instanceof WellbeingError ? error.message : failureText('registrar') };
     }
   }
 
@@ -261,9 +266,10 @@ export class WellbeingViewService {
 
   private toReview(request: ReviewRequest): ReviewView {
     const psychologist = this.db.psychologists.get(request.psychologistId);
-    const short = psychologist ? shortName(psychologist.displayName) : '';
-    const who = short ? withArticle(short) : 'a equipe de psicologia';
-    const whoOf = short ? withArticleOf(short) : 'da equipe de psicologia';
+    // O nome completo de quem atende ("João Eduardo", "Maria José"), nunca só o primeiro nome (AC-R27-03).
+    const name = psychologist?.displayName ?? '';
+    const who = name ? withArticle(name) : 'a equipe de psicologia';
+    const whoOf = name ? withArticleOf(name) : 'da equipe de psicologia';
     return {
       id: request.id,
       answered: !!request.answeredAt,

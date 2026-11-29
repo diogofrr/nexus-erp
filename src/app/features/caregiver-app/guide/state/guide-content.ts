@@ -26,6 +26,21 @@ export interface GuideStep {
   /** Como fazer, em passos curtos. */
   todo: readonly string[];
   link?: GuideLink;
+  /**
+   * O que só existe para quem tem o recurso (docs/20, regra de exibição 1): as linhas entram no fim de `todo` e o link
+   * vira o do passo. Quem não tem o recurso não vê linha, link nem aviso (o total de passos não muda). Use `guideStepFor`.
+   */
+  extra?: { requires: CaregiverFeature; todo: readonly string[]; link?: GuideLink };
+}
+
+/** O passo como esta pessoa o vê: com as linhas e o link do recurso que o plano dela inclui, ou sem eles. Função pura. */
+export function guideStepFor(step: GuideStep, canUse: (feature: CaregiverFeature) => boolean): GuideStep {
+  const { extra, ...base } = step;
+  if (!extra || !canUse(extra.requires)) {
+    return base;
+  }
+  const link = extra.link ?? base.link;
+  return { ...base, todo: [...base.todo, ...extra.todo], ...(link ? { link } : {}) };
 }
 
 export const GUIDE_PHASE_TITLES: Readonly<Record<GuidePhase, string>> = {
@@ -136,9 +151,13 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     todo: [
       'A Unidade Básica de Saúde (UBS) do bairro acompanha a saúde da pessoa idosa.',
       'O CRAS do bairro orienta sobre direitos e benefícios sociais.',
-      'Na Rede da Nexus você encontra profissionais para serviços em casa.',
     ],
-    link: { label: 'Abrir a Rede', path: '/cuidador/rede' },
+    // A Rede da Nexus só entra para quem a tem (do Essencial em diante): no plano Livre o passo fica com a UBS e o CRAS (AC-R27-126).
+    extra: {
+      requires: 'network_search',
+      todo: ['Na Rede da Nexus você encontra profissionais para serviços em casa.'],
+      link: { label: 'Abrir a Rede', path: '/cuidador/rede' },
+    },
   },
   {
     id: 'self_care',
@@ -170,6 +189,8 @@ export interface FaqItem {
 export interface FaqTopic {
   id: string;
   title: string;
+  /** O título para quem tem o recurso (o título comum nunca cita o que o plano não inclui). `visibleFaq` aplica. */
+  titleWith?: { requires: CaregiverFeature; title: string };
   icon: IconName;
   items: readonly FaqItem[];
 }
@@ -217,8 +238,8 @@ export const FAQ_TOPICS: readonly FaqTopic[] = [
     items: [
       {
         id: 'mark_given',
-        question: 'Como anoto que dei um remédio?',
-        answer: ['Em Hoje, toque em Dei ao lado do remédio. Se tocou por engano, toque em Desfazer, logo abaixo.'],
+        question: 'Como registro que um remédio foi administrado?',
+        answer: ['Em Hoje, marque a caixa Administrado ao lado do remédio. Se marcou por engano, desmarque a caixa.'],
         link: { label: 'Abrir Hoje', path: '/cuidador/hoje' },
       },
       {
@@ -331,7 +352,9 @@ export const FAQ_TOPICS: readonly FaqTopic[] = [
   },
   {
     id: 'nexus',
-    title: 'A Nexus e a rede',
+    // No plano Livre a Rede não existe: o título não a cita e a pergunta sobre pedir serviço não aparece (AC-R27-127).
+    title: 'A Nexus',
+    titleWith: { requires: 'request_service', title: 'A Nexus e a rede' },
     icon: 'handshake',
     items: [
       {
@@ -342,6 +365,7 @@ export const FAQ_TOPICS: readonly FaqTopic[] = [
       },
       {
         id: 'service',
+        requires: 'request_service',
         question: 'Como peço um serviço da rede credenciada?',
         answer: ['Em Rede, procure pelo que você precisa, compare os profissionais e faça o pedido pelo próprio aplicativo.'],
         link: { label: 'Abrir a Rede', path: '/cuidador/rede' },
@@ -368,6 +392,7 @@ export function visibleFaq(topics: readonly FaqTopic[], canUse: (feature: Caregi
   return topics
     .map((topic) => ({
       ...topic,
+      title: topic.titleWith && canUse(topic.titleWith.requires) ? topic.titleWith.title : topic.title,
       items: topic.items.filter((item) => {
         if (item.requires && !canUse(item.requires)) {
           return false;

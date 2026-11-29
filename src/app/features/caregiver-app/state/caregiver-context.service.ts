@@ -106,7 +106,7 @@ export class CaregiverContextService {
   });
   /** Pouca familiaridade digital (UX "por pessoa": canais simples, linha de remédio maior). */
   readonly lowDigitalLiteracy = computed(() => this.caregiver()?.digitalLiteracy === 'low');
-  /** A linha de remédio ("Dei") fica maior para quem tem pouca familiaridade digital (UX C6, o João). */
+  /** A linha de remédio (a caixa "Administrado") fica maior para quem tem pouca familiaridade digital (UX C6, o João). */
   readonly doseSize = computed<DoseRowSize>(() => (this.lowDigitalLiteracy() ? 'large' : 'default'));
   /** Canal que a pessoa prefere (RN-CAN-01, RN-USR-18). Sem sessão, o aplicativo. */
   readonly preferredChannel = computed<Channel>(() => this.caregiver()?.preferredChannel ?? 'app');

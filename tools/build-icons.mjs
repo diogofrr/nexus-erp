@@ -29,6 +29,8 @@ export const ICONS = [
   // vida visual (docs/17-vida-kit.md): categorias da rede, humor, destaques
   'sunrise', 'sparkles', 'sprout', 'heart', 'syringe', 'brain', 'apple', 'accessibility', 'leaf', 'house-heart', 'heart-plus',
   'phone-call', 'ambulance', 'calendar-check', 'hand-helping',
+  // rodada de 27/11/2026 (docs/22-rodada-ux.md 0.3): farmácia, campo "Quando" e assistente de ajuda
+  'pill-bottle', 'calendar-clock', 'message-circle-question',
 ];
 
 export function buildSprite() {

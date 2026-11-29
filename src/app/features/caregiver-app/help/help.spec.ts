@@ -81,13 +81,15 @@ describe('Área help (Falar com a Nexus e Ajuda agora)', () => {
       expect(text(q('app-call-number-sheet .cg-sheet__title'))).toBe('SAMU 192');
       expect(text(q('[data-role="call-number"]'))).toBe('192');
       expect(text(q('app-call-number-sheet'))).toContain('No protótipo, a ligação não é feita. Em uma emergência de verdade, ligue do seu telefone.');
-      expect(text(q('app-call-number-sheet .cg-sheet__actions'))).toContain('Copiar número');
+      expect(Array.from(q('app-call-number-sheet .cg-sheet__footer')?.querySelectorAll('button') ?? []).map((b) => text(b))).toEqual(['Copiar número', 'Fechar']);
+      // O aviso de protótipo é uma frase pequena sob o número, não um aviso em caixa.
+      expect(q('app-call-number-sheet .cg-note')).toBeNull();
       expect(all('a[href^="tel:"], a[href*="wa.me"]')).toHaveLength(0);
       // O CVV e o Disque 100 usam o mesmo diálogo.
-      await click(button('Voltar'));
+      await click(button('Fechar'));
       await click(button('Ligar para o CVV 188'));
       expect(text(q('[data-role="call-number"]'))).toBe('188');
-      await click(button('Voltar'));
+      await click(button('Fechar'));
       await click(button('Ver o número do Disque 100'));
       expect(text(q('[data-role="call-number"]'))).toBe('100');
     });
@@ -97,7 +99,7 @@ describe('Área help (Falar com a Nexus e Ajuda agora)', () => {
       await click(button('Ligar para o CVV 188'));
       // jsdom não tem área de transferência: plano B.
       await click(button('Copiar número'));
-      expect(text(q('[data-role="call-feedback"]'))).toBe('Não foi possível copiar. Segure sobre o número e escolha Copiar.');
+      expect(text(q('[data-role="call-feedback"]'))).toBe('Não foi possível copiar. Mantenha o dedo sobre o número e escolha Copiar.');
       expect(window.getSelection()?.toString().trim()).toBe('188');
       const copied: string[] = [];
       Object.defineProperty(window.navigator, 'clipboard', {
@@ -232,12 +234,12 @@ describe('Área help (Falar com a Nexus e Ajuda agora)', () => {
       expect(field!.value).toBe('');
     });
 
-    it('AC-CG-162: mensagem em branco mostra "Escreva a sua mensagem para enviar." e não grava', async () => {
+    it('AC-CG-162: mensagem em branco mostra "Escreva a sua mensagem antes de enviar." e não grava', async () => {
       app = await bootCaregiverApp('cg_0001', { url: '/cuidador/mais/ajuda' });
       const before = app.db.messages.size();
       await click(all('[data-role="channels"] .cg-row').find((r) => text(r).includes('Mensagem no aplicativo')));
       await click(button('Enviar mensagem'));
-      expect(text(q('.field__error'))).toContain('Escreva a sua mensagem para enviar.');
+      expect(text(q('.field__error'))).toContain('Escreva a sua mensagem antes de enviar.');
       expect(app.db.messages.size()).toBe(before);
     });
 

@@ -57,7 +57,10 @@ export function dependencyLabel(value: Dependency): string {
   return DEPENDENCY_CHOICES.find((o) => o.value === value)?.label ?? '';
 }
 
-/** 18 anos ou mais (RN-USR-14), na voz do aplicativo: "Você precisa ter 18 anos ou mais." */
+/** Data de nascimento que ainda não chegou (docs/22-rodada-ux.md, F.6, catálogo 76): a mesma frase no cadastro e no perfil. */
+export const BIRTH_FUTURE_TEXT = 'Esta data ainda não chegou. Confira o ano de nascimento.';
+
+/** 18 anos ou mais (RN-USR-14), na voz do aplicativo: "Para criar a conta, é necessário ter 18 anos ou mais." */
 export function adultYou(today: () => ISODate): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     const value = control.value as unknown;
@@ -72,17 +75,19 @@ export function adultYou(today: () => ISODate): ValidatorFn {
       minor: {
         message:
           result.code === 'minor'
-            ? 'Você precisa ter 18 anos ou mais.'
+            ? 'Para criar a conta, é necessário ter 18 anos ou mais.'
             : result.code === 'birth_invalid'
               ? INVALID_DATE_TEXT
-              : result.message,
+              : result.code === 'birth_future'
+                ? BIRTH_FUTURE_TEXT
+                : result.message,
       },
     };
   };
 }
 
 /** Data de nascimento da pessoa idosa: precisa existir e não pode ser no futuro. */
-export function notFuture(today: () => ISODate, what: string): ValidatorFn {
+export function notFuture(today: () => ISODate): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     const value = control.value as unknown;
     if (typeof value !== 'string' || value === '') {
@@ -91,7 +96,7 @@ export function notFuture(today: () => ISODate, what: string): ValidatorFn {
     if (!isValidIsoDate(value)) {
       return { invalidDate: { message: INVALID_DATE_TEXT } };
     }
-    return value > today() ? { future: { message: `A data de nascimento ${what} não pode ser no futuro.` } } : null;
+    return value > today() ? { future: { message: BIRTH_FUTURE_TEXT } } : null;
   };
 }
 
@@ -111,7 +116,7 @@ export const phoneYou: ValidatorFn = (control: AbstractControl): ValidationError
   }
   return validateFictitiousPhone(value).valid
     ? null
-    : { phone: { message: 'O telefone deve ter o formato (34) 90000-0000.' } };
+    : { phone: { message: 'Informe o telefone com o DDD, por exemplo (34) 90000-0000.' } };
 };
 
 /** Validadores comuns de "Sobre você" (nome, nascimento, celular, e-mail, cidade). */
@@ -127,7 +132,7 @@ export const ELDER_VALIDATORS = {
   fullName: [NxValidators.required('o nome da pessoa'), NxValidators.textLength(3, 120, 'O nome')],
   birthDate: (today: () => ISODate): ValidatorFn[] => [
     NxValidators.required('a data de nascimento dela'),
-    notFuture(today, 'dela'),
+    notFuture(today),
   ],
 };
 

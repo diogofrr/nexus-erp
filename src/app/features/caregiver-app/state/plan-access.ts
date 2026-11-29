@@ -25,6 +25,15 @@ export function canBookSession(ctx: CaregiverContextService): boolean {
   return ctx.canUse('individual_session');
 }
 
+/**
+ * A Rede (buscar, pedir serviço, Meus pedidos e os compromissos de serviço da rede na Agenda) existe do Essencial em
+ * diante. No plano Livre ela NÃO existe (rodada de 27/11/2026, ponto 11): a aba some, as rotas levam a Hoje e nenhum
+ * texto fala dela. Quem chama só mostra ou esconde; nunca escreve frase sobre plano.
+ */
+export function hasNetwork(ctx: CaregiverContextService): boolean {
+  return ctx.canUse('network_search');
+}
+
 /** O Cartão Nexus existe para o assinante pago (RN-CRT-02); quem não tem não vê nada sobre ele fora de Meu plano. */
 export function hasCard(ctx: CaregiverContextService): boolean {
   return ctx.canUse('card');

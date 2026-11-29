@@ -16,8 +16,8 @@ describe('limites de texto livre (QAC-015)', () => {
   });
 
   it('as frases são humanas, sem travessão nem exclamação', () => {
-    expect(tooLongText(120)).toBe('Escreva até 120 caracteres.');
-    expect(INVALID_DATE_TEXT).toBe('Escolha uma data que exista.');
+    expect(tooLongText(120)).toBe('O texto passou do limite. Escreva até 120 caracteres.');
+    expect(INVALID_DATE_TEXT).toBe('Esta data não existe. Confira o dia e o mês.');
     [tooLongText(500), INVALID_DATE_TEXT].forEach((text) => expect(text).not.toMatch(/[\u2014\u2013!]/));
   });
 });

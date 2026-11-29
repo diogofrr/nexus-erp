@@ -36,8 +36,8 @@ export const BANDS_CLOSING = 'Em qualquer faixa, a equipe está aqui para conver
 
 export const REVIEW_SHEET_TEXT =
   'Se você não concorda com algo que a equipe decidiu a partir dos seus resultados, conte aqui. O psicólogo responde por escrito.';
-export const REVIEW_EMPTY_ERROR = 'Conte em uma frase o que você quer que a equipe reveja.';
-export const REVIEW_ERROR = 'Não foi possível enviar. Seu texto continua aqui. Tente de novo.';
+export const REVIEW_EMPTY_ERROR = 'Descreva, em uma frase, o que você deseja que a equipe reveja.';
+export const REVIEW_ERROR = 'Não foi possível enviar. O seu texto foi mantido. Tente novamente.';
 
 export const ARRANGE_PERIODS: readonly { value: 'morning' | 'afternoon' | 'evening'; label: string; phrase: string }[] = [
   { value: 'morning', label: 'Manhã', phrase: 'de manhã' },

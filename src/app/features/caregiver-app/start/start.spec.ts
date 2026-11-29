@@ -157,7 +157,7 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
       await fillYou({ birth: '2008-11-05' });
       await click(buttonByText('Continuar'));
       expect(text(q('main h1'))).toBe('Sobre você');
-      expect(text(q('app-form-field .field__error'))).toContain('Você precisa ter 18 anos ou mais.');
+      expect(text(q('app-form-field .field__error'))).toContain('Para criar a conta, é necessário ter 18 anos ou mais.');
       // CXC-024: com um ponto só a caixa grande nem aparece; a frase está junto do campo e o foco vai a ele.
       expect(text(q('app-error-summary'))).toBe('');
       expect(document.activeElement?.id).toBe('st-birth');
@@ -183,16 +183,27 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
       expect(text(q('main h1'))).toBe('Quem você cuida');
     });
 
-    it('campos em branco: erro junto de cada campo e um resumo curto (só quantos pontos, sem repetir a lista), com o foco no resumo (CXC-023)', async () => {
+    it('AC-R27-156 e 160: campos em branco mostram o erro junto de cada campo e o resumo com a quantidade, a mesma frase de cada campo e o link; o foco vai ao primeiro campo', async () => {
       await openGuest();
       await click(buttonByText('Começar'));
       await click(buttonByText('Continuar'));
-      expect(text(q('app-error-summary'))).toContain('Há 5 pontos para corrigir');
-      expect(text(q('app-error-summary'))).toContain('Eles estão marcados abaixo, junto de cada campo.');
-      expect(q('app-error-summary a')).toBeNull();
-      expect(text(q('app-error-summary'))).not.toContain('Informe o nome completo.');
-      expect(all('app-form-field .field__error')).toHaveLength(5);
-      expect(text(q('app-form-field .field__error'))).toContain('Informe o nome completo.');
+      const summary = q('app-error-summary');
+      expect(summary?.getAttribute('role')).toBe('alert');
+      expect(summary?.querySelector('svg.icon')).not.toBeNull();
+      expect(text(summary?.querySelector('.error-summary__title'))).toBe('Confira 5 campos antes de continuar');
+      const links = Array.from(summary?.querySelectorAll<HTMLAnchorElement>('.error-summary__list a') ?? []);
+      expect(links).toHaveLength(5);
+      expect(text(links[0])).toBe('Informe o nome completo.');
+      const errors = all('app-form-field .field__error');
+      expect(errors).toHaveLength(5);
+      // A frase do resumo é a MESMA do campo (o campo leva "Erro: " só para o leitor de tela).
+      expect(errors.map((e) => text(e).replace(/^Erro: /, ''))).toEqual(links.map(text));
+      errors.forEach((e) => expect(e.querySelector('svg.icon')).not.toBeNull());
+      // O foco vai ao primeiro campo com problema, com aria-invalid e ligado ao erro.
+      const first = q<HTMLInputElement>(links[0]?.getAttribute('href') ?? '#x');
+      expect(document.activeElement).toBe(first);
+      expect(first?.getAttribute('aria-invalid')).toBe('true');
+      expect(first?.getAttribute('aria-describedby')).toContain(errors[0]?.id);
     });
 
     it('um CPF fictício que já tem conta é recusado', async () => {
@@ -238,7 +249,12 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
       ]);
       expect(text(q('main'))).toContain('Os remédios você cadastra depois, em Rotina.');
       await click(buttonByText('Continuar'));
-      expect(text(q('app-error-summary'))).toContain('Há 4 pontos para corrigir');
+      expect(text(q('app-error-summary .error-summary__title'))).toBe('Confira 4 campos antes de continuar');
+      // AC-R27-163: o erro do grupo de opções usa o mesmo bloco dos campos (ícone e texto), não um desenho à mão.
+      const groupError = q('#st-dependency .field__error');
+      expect(text(groupError)).toBe('Erro: Escolha como está a rotina da pessoa.');
+      expect(groupError?.querySelector('svg.icon')).not.toBeNull();
+      expect(all('.start-error, .profile-error')).toHaveLength(0);
     });
   });
 
@@ -360,9 +376,9 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
       const before = app.db.caregivers.size();
       await click(buttonByText('Criar minha conta'));
       expect(app.db.caregivers.size()).toBe(before);
-      expect(text(q('#st-notice'))).toContain('Marque que você leu o aviso para criar a conta.');
+      expect(text(q('#st-notice .field__error'))).toBe('Erro: Marque a caixa para confirmar que você leu o aviso.');
       expect(text(q('main'))).toContain('Em emergência, ligue 192 (SAMU).');
-      expect(text(q('#st-notice'))).toContain('Marque que você leu o aviso para criar a conta.');
+      expect(text(q('#st-notice .field__error'))).toBe('Erro: Marque a caixa para confirmar que você leu o aviso.');
       await click(q<HTMLInputElement>('app-checkbox input'));
       await click(buttonByText('Criar minha conta'));
       expect(app.db.caregivers.size()).toBe(before + 1);
@@ -611,7 +627,7 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
     it('"Editar" abre a folha só daquela seção, valida sem apagar o digitado e salva com "Dados salvos."', async () => {
       await open('cg_0001', '/cuidador/mais/perfil');
       await click(editButton(0));
-      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Editar: Você');
+      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Editar os seus dados');
       expect(Array.from(sheet().querySelectorAll('app-form-field label')).map(text)).toEqual(['Nome completo', 'Data de nascimento', 'Celular', 'E-mail', 'Cidade']);
       // Sem CPF, sem campo da pessoa idosa e sem campo do dia a dia nesta folha.
       expect(sheet().querySelector('#pf-cpf, #pf-elder-name, #pf-hours')).toBeNull();
@@ -619,9 +635,10 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
       await type('#pf-birth', '2015-01-01', sheet());
       await type('#pf-name', 'Ana Paula Ferraz Souza', sheet());
       await click(saveButton());
-      expect(text(sheet().querySelector('app-error-summary'))).toContain('Há 2 pontos para corrigir');
+      expect(text(sheet().querySelector('app-error-summary .error-summary__title'))).toBe('Confira 2 campos antes de salvar');
+      expect(Array.from(sheet().querySelectorAll('.cg-sheet__footer button')).map((b) => text(b))).toEqual(['Salvar alterações', 'Cancelar']);
       expect(text(sheet())).toContain('Use um e-mail que termine em @exemplo.com.br.');
-      expect(text(sheet())).toContain('Você precisa ter 18 anos ou mais.');
+      expect(text(sheet())).toContain('Para criar a conta, é necessário ter 18 anos ou mais.');
       expect(sheet().querySelector<HTMLInputElement>('#pf-name')?.value).toBe('Ana Paula Ferraz Souza');
       expect(app.db.caregivers.get('cg_0001')?.fullName).toBe('Ana Paula Ferraz');
       await type('#pf-email', 'ana.nova@exemplo.com.br', sheet());
@@ -647,7 +664,7 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
     it('"Quem você cuida": muda o nome, o parentesco e a rotina da pessoa', async () => {
       await open('cg_0001', '/cuidador/mais/perfil');
       await click(editButton(1));
-      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Editar: Quem você cuida');
+      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Editar quem você cuida');
       await type('#pf-elder-name', 'Benedito Ferraz Neto', sheet());
       const select = sheet().querySelector<HTMLSelectElement>('#pf-relationship');
       select?.dispatchEvent(new Event('change'));
@@ -683,7 +700,7 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
       await flush();
       expect(text(q('main app-cg-note'))).toContain('Você prefere o WhatsApp, mas não informou o número. Informe para a equipe poder falar com você.');
       await click(buttonByText('Informar o número'));
-      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Editar: Seu dia a dia');
+      expect(text(sheet().querySelector('.cg-sheet__title'))).toBe('Editar o seu dia a dia');
       const field = sheet().querySelector<HTMLInputElement>('#pf-whatsapp');
       expect(field?.value).toBe(app.db.caregivers.get('cg_0002')?.phone);
       await type('#pf-whatsapp', '34900000222', sheet());
@@ -731,7 +748,7 @@ describe('Começar e Meu perfil (UX C2 e C22)', () => {
       const base = { fullName: 'Ana Paula Ferraz', birthDate: '1981-02-03', phone: '(34) 90000-0001', email: 'ana@exemplo.com.br', city: 'Uberlândia' };
       expect(() => service.updateYou('cg_0001', { ...base, birthDate: '2015-01-01' })).toThrow(ProfileError);
       expect(() => service.updateYou('cg_0001', { ...base, email: 'ana@gmail.com' })).toThrow(ProfileError);
-      expect(() => service.updateDaily('cg_0001', { hours: 25, channel: 'app', whatsapp: '' })).toThrow('As horas por dia devem ser de 0 a 24.');
+      expect(() => service.updateDaily('cg_0001', { hours: 25, channel: 'app', whatsapp: '' })).toThrow('Informe um número de horas de 0 a 24.');
       const cpf = app.db.caregivers.get('cg_0001')?.cpf;
       service.updateYou('cg_0001', { ...base, city: 'Araguari' });
       expect(app.db.caregivers.get('cg_0001')?.cpf).toBe(cpf);

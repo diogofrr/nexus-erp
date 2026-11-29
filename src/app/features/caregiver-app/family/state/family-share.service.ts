@@ -58,7 +58,7 @@ export class FamilyShareService {
   /** O texto para os itens ligados. Sem a autorização, recusa; sem item ligado, devolve `null`. */
   text(choices: FamilyShareChoices): string | null {
     if (!this.authorized()) {
-      throw new FamilyShareError('Para compartilhar, precisamos da sua autorização.');
+      throw new FamilyShareError('Para compartilhar, é necessária a sua autorização.');
     }
     const data = this.data();
     return data ? buildFamilyText(data, choices) : null;

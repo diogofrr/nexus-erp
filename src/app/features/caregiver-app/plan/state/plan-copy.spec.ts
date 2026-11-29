@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ChangeQuote } from '../../../../core/commerce/subscription.service';
 import { DEFAULT_PLANS } from '../../../../core/rules/plans';
-import { actionLabelFor, allBenefits, changeCopy, planLines, planPerks, priceLine, priceParts, quotaLines, scheduledNote } from './plan-copy';
+import { NETWORK_LOSS_LINE, actionLabelFor, allBenefits, changeCopy, planLines, planPerks, priceLine, priceParts, quotaLines, scheduledNote } from './plan-copy';
 
 const plans = DEFAULT_PLANS;
 const price = (id: string): string => (id === 'cuida' ? 'R$ 119,90' : id === 'sustenta' ? 'R$ 149,90' : 'R$ 49,90');
@@ -115,7 +115,27 @@ describe('textos de Meu plano (docs/20; UX C18 e B9)', () => {
   it('de um plano sem grupos, a frase não fala de grupos', () => {
     const copy = changeCopy(quote({ from: 'essencial', to: 'livre', kind: 'cancel' }), price);
     expect(copy.lines.join(' ')).not.toContain('grupos');
-    expect(copy.lines).toEqual(['O cancelamento fica agendado para 18/11/2026. Até lá tudo continua. Nessa data o cartão deixa de valer e o plano vira Livre.']);
+    expect(copy.lines).toEqual([
+      'O cancelamento fica agendado para 18/11/2026. Até lá tudo continua. Nessa data o cartão deixa de valer e o plano vira Livre.',
+      NETWORK_LOSS_LINE,
+    ]);
+  });
+
+  it('AC-R27-133: a frase da Rede só existe quando o destino é o Livre; entre planos pagos ela não aparece', () => {
+    expect(NETWORK_LOSS_LINE).toBe(
+      'Nessa data você deixa de ter acesso à Rede. Os pedidos de serviço ainda sem resposta são cancelados. Os que o profissional já aceitou continuam combinados com ele.',
+    );
+    const down = changeCopy(quote({ from: 'cuida', to: 'essencial', kind: 'downgrade' }), price);
+    expect(down.lines).not.toContain(NETWORK_LOSS_LINE);
+    const up = changeCopy(quote({ from: 'livre', to: 'cuida', kind: 'upgrade' }), price);
+    expect(up.lines.join(' ')).not.toContain('Rede');
+    const cancel = changeCopy(quote({ from: 'sustenta', to: 'livre', kind: 'cancel' }), price);
+    expect(cancel.lines).toContain(NETWORK_LOSS_LINE);
+  });
+
+  it('AC-R27-128: a descrição do plano Livre não cita a Rede; os três planos pagos citam', () => {
+    expect(planLines('livre').map((p) => p.label).join(' ')).not.toMatch(/rede/i);
+    (['essencial', 'cuida', 'sustenta'] as const).forEach((plan) => expect(planLines(plan).map((p) => p.label).join(' ')).toMatch(/Rede credenciada/));
   });
 
   it('nenhuma frase fala de pontuação, faixa, alerta ou ARBE (RN-PLN-19)', () => {

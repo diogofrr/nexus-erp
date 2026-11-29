@@ -1,6 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DoseSlot } from '../../../../core/rules/medication-doses';
 import { EmptyStateComponent } from '../../../../shared/ui/display/empty-state.component';
+import { IconComponent } from '../../../../shared/ui/display/icon.component';
+import { ErrorSummaryComponent, ErrorSummaryItem } from '../../../../shared/ui/forms/error-summary.component';
+import { FormFieldComponent } from '../../../../shared/ui/forms/form-field.component';
+import { NxInputDirective } from '../../../../shared/ui/forms/input.directive';
+import { whenEcho } from '../../routine/state/agenda-format';
+import { appointmentKindOptions } from '../../state/service-kind';
 import { ContactDialogService } from '../../state/contact-dialog.service';
 import { CgCardComponent } from '../cg-card.component';
 import { CgChoice, CgChoiceGroupComponent } from '../cg-choice-group.component';
@@ -8,6 +14,8 @@ import { CgDoseComponent } from '../cg-dose.component';
 import { CG_ACCENTS } from '../cg-accent';
 import { CgEmergencyNoteComponent } from '../cg-emergency-note.component';
 import { CgEmptyComponent } from '../cg-empty.component';
+import { CgFieldErrorComponent } from '../cg-field-error.component';
+import { CgKindPickerComponent } from '../cg-kind-picker.component';
 import { CgHeroComponent } from '../cg-hero.component';
 import { CgIconBadgeComponent } from '../cg-icon-badge.component';
 import { CG_ILLUSTRATION_NAMES, CgIllustrationComponent } from '../cg-illustration.component';
@@ -42,6 +50,12 @@ import { CgTrendComponent, CgTrendItem } from '../cg-trend.component';
     .kit-accent { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem; border-radius: var(--cg-radius-card); background: var(--cg-acc-tint); }
   `,
   imports: [
+    ErrorSummaryComponent,
+    FormFieldComponent,
+    IconComponent,
+    NxInputDirective,
+    CgFieldErrorComponent,
+    CgKindPickerComponent,
     CgCardComponent,
     CgChoiceGroupComponent,
     CgDoseComponent,
@@ -94,17 +108,18 @@ import { CgTrendComponent, CgTrendItem } from '../cg-trend.component';
           <div class="kit-accent" [class]="'kit-accent cg-sec--' + accent">
             <app-cg-icon-badge icon="pill" size="lg" />
             <app-cg-icon-badge icon="heart" size="md" solid />
-            <app-cg-progress-ring [value]="2" [max]="4" size="md" label="dados" />
+            <app-cg-progress-ring [value]="2" [max]="4" size="md" label="administrados" />
             <app-cg-seal icon="sparkles">{{ accent }}</app-cg-seal>
-            <app-cg-seal tone="ok" icon="circle-check">Dado às 08:12</app-cg-seal>
-            <app-cg-seal tone="gold" icon="award">Em destaque</app-cg-seal>
+            <app-cg-seal tone="care" icon="house">Atende em casa</app-cg-seal>
+            <app-cg-seal tone="gold" icon="award">Profissional bem avaliado</app-cg-seal>
+            <app-cg-seal tone="gold" icon="award" size="lg">Parceiro bem avaliado</app-cg-seal>
           </div>
         }
       </div>
       <div class="kit-accents">
-        <app-cg-progress-ring [value]="4" [max]="4" size="lg" label="dados" />
-        <app-cg-progress-ring [value]="0" [max]="3" size="sm" label="dados" />
-        <app-cg-progress-ring [value]="1" [max]="3" size="md" label="dados" />
+        <app-cg-progress-ring [value]="4" [max]="4" size="lg" label="administrados" />
+        <app-cg-progress-ring [value]="0" [max]="3" size="sm" label="administrados" />
+        <app-cg-progress-ring [value]="1" [max]="3" size="md" label="administrados" />
       </div>
     </section>
 
@@ -126,8 +141,8 @@ import { CgTrendComponent, CgTrendItem } from '../cg-trend.component';
         <app-cg-note variant="care" heading="A equipe de psicologia vai falar com você hoje.">Você não precisa fazer nada.<button cgNoteActions type="button" class="cg-link-btn">Prefere falar agora?</button></app-cg-note>
         <app-cg-note variant="info">Seu plano muda para o Livre em 14/11.</app-cg-note>
         <app-cg-note variant="soft" icon="hourglass">Pedido enviado. A equipe responde em até 24 horas úteis.</app-cg-note>
-        <app-cg-note variant="ok">Dado às 08:12.</app-cg-note>
-        <app-cg-note variant="late">Ainda não anotado.</app-cg-note>
+        <app-cg-note variant="ok">Registrado às 08:12.</app-cg-note>
+        <app-cg-note variant="late">Ainda não registrado.</app-cg-note>
         <app-cg-note variant="error">Informe a data de nascimento.</app-cg-note>
       </div>
     </section>
@@ -186,7 +201,35 @@ import { CgTrendComponent, CgTrendItem } from '../cg-trend.component';
     </section>
 
     <section class="cg-section"><h2 class="cg-section__title">Avaliar</h2>
-      <app-cg-rating-pair [(quality)]="quality" [(punctuality)]="punctuality" />
+      <app-cg-rating-pair [(quality)]="quality" [(punctuality)]="punctuality" [showErrors]="true" />
+    </section>
+
+    <section class="cg-section"><h2 class="cg-section__title">Compromisso por ícone e "Quando"</h2>
+      <div class="cg-stack">
+        <app-cg-kind-picker legend="Qual é o compromisso?" [options]="kindOptions" [(value)]="kind" />
+        <app-cg-kind-picker legend="Qual é o compromisso? (plano Livre)" [options]="kindOptionsFree" [(value)]="kindFree" />
+        <app-form-field label="Quando" hint="Toque no campo para escolher o dia e a hora." controlId="kit-when">
+          <input appInput type="datetime-local" step="300" [value]="when()" (input)="onWhen($event)" />
+          <p class="cg-when-echo" aria-live="polite">
+            @if (whenText(); as text) {
+              <svg appIcon="calendar-clock" size="sm"></svg><span>{{ text }}</span>
+            }
+          </p>
+        </app-form-field>
+      </div>
+    </section>
+
+    <section class="cg-section"><h2 class="cg-section__title">Erros: de campo, resumo e de ação</h2>
+      <div class="cg-stack">
+        <app-error-summary action="salvar" [autoFocus]="false" [items]="errorItems" />
+        <app-form-field label="Nome do remédio" controlId="kit-med-name" error="Informe o nome do remédio.">
+          <input appInput id="kit-med-name" />
+        </app-form-field>
+        <div id="kit-med-times">
+          <app-cg-field-error>Escolha pelo menos um horário para o remédio.</app-cg-field-error>
+        </div>
+        <app-cg-note variant="error" compact heading="Não foi possível salvar">Tente novamente. Se o problema continuar, fale conosco.</app-cg-note>
+      </div>
     </section>
 
     <section class="cg-section"><h2 class="cg-section__title">Suas conversas de acompanhamento</h2>
@@ -202,16 +245,34 @@ import { CgTrendComponent, CgTrendItem } from '../cg-trend.component';
       <div class="cg-stack cg-stack--tight"><app-cg-emergency-note /><app-cg-emergency-note variant="full" /></div>
     </section>
 
-    <section class="cg-section"><h2 class="cg-section__title">Folha de baixo</h2>
+    <section class="cg-section"><h2 class="cg-section__title">Folha: leitura, formulário e confirmação</h2>
       <div class="cg-actions">
+        <button type="button" class="btn" (click)="readOpen.set(true)">Abrir uma leitura</button>
+        <button type="button" class="btn" (click)="formOpen.set(true)">Abrir um formulário</button>
         <button type="button" class="btn" (click)="sheetOpen.set(true)">Abrir uma confirmação</button>
-        <button type="button" class="btn" (click)="contact.open()">Como falar com a gente</button>
+        <button type="button" class="btn" (click)="contact.open()">Fale conosco</button>
       </div>
-      <app-cg-sheet heading="Cancelar a conversa?" [(open)]="sheetOpen">
+      <app-cg-sheet heading="Entender as faixas" [(open)]="readOpen">
+        <p>A escala ajuda a equipe a escutar você. Não é um diagnóstico.</p>
+        <ng-container cgSheetActions>
+          <button type="button" class="btn" (click)="readOpen.set(false)">Fechar</button>
+        </ng-container>
+      </app-cg-sheet>
+      <app-cg-sheet heading="Solicitar serviço" lead="Para Profissional de exemplo, Fisioterapia." [(open)]="formOpen">
+        <app-form-field label="O que você precisa?" controlId="kit-need">
+          <textarea appInput rows="3"></textarea>
+        </app-form-field>
+        <app-cg-note cgSheetStatus variant="error" compact>Não foi possível enviar. Tente novamente. Se o problema continuar, fale conosco.</app-cg-note>
+        <ng-container cgSheetActions>
+          <button type="button" class="btn btn--primary" (click)="formOpen.set(false)">Enviar pedido</button>
+          <button type="button" class="cg-link-btn" (click)="formOpen.set(false)">Cancelar</button>
+        </ng-container>
+      </app-cg-sheet>
+      <app-cg-sheet heading="Cancelar a conversa?" size="sm" initialFocus="safe-action" [(open)]="sheetOpen">
         <p>A conversa de quinta, às 14:00, será cancelada. O horário volta para a agenda.</p>
         <ng-container cgSheetActions>
-          <button type="button" class="btn btn--danger" (click)="sheetOpen.set(false)">Cancelar a conversa</button>
-          <button type="button" class="cg-link-btn" (click)="sheetOpen.set(false)">Voltar</button>
+          <button type="button" class="btn btn--danger-quiet" (click)="sheetOpen.set(false)">Cancelar a conversa</button>
+          <button type="button" class="cg-link-btn" (click)="sheetOpen.set(false)">Manter a conversa</button>
         </ng-container>
       </app-cg-sheet>
     </section>
@@ -228,6 +289,22 @@ export class CaregiverKitPageComponent {
   protected readonly quality = signal<CgRatingValue | null>(null);
   protected readonly punctuality = signal<CgRatingValue | null>(null);
   protected readonly sheetOpen = signal(false);
+  protected readonly readOpen = signal(false);
+  protected readonly formOpen = signal(false);
+  protected readonly kindOptions = appointmentKindOptions('cuida');
+  protected readonly kindOptionsFree = appointmentKindOptions('livre');
+  protected readonly kind = signal<string | null>('appointment');
+  protected readonly kindFree = signal<string | null>('appointment');
+  protected readonly when = signal('2026-11-27T14:00');
+  protected readonly whenText = computed(() => whenEcho(this.when()));
+  protected readonly errorItems: readonly ErrorSummaryItem[] = [
+    { controlId: 'kit-med-name', message: 'Informe o nome do remédio.' },
+    { controlId: 'kit-med-times', message: 'Escolha pelo menos um horário para o remédio.' },
+  ];
+
+  protected onWhen(event: Event): void {
+    this.when.set((event.target as HTMLInputElement).value);
+  }
 
   protected readonly options: readonly CgChoice<string>[] = [
     { value: 'a', label: 'Minha mãe', hint: 'Ela mora comigo.' },

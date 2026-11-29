@@ -89,7 +89,7 @@ describe('Área card (Cartão Nexus)', () => {
     try {
       const app = await bootCaregiverApp('cg_0001', { url: URL });
       await click(app, button(app, 'Copiar número'));
-      expect(text(app)).toContain('Não foi possível copiar. Segure sobre o número e escolha Copiar.');
+      expect(text(app)).toContain('Não foi possível copiar. Mantenha o dedo sobre o número e escolha Copiar.');
       expect(app.root.querySelector('[data-role="card-number"]')?.textContent?.trim()).toBe('NX-0000-1007');
     } finally {
       restore();
@@ -190,10 +190,10 @@ describe('Área card (Cartão Nexus)', () => {
     expect(text(app)).toContain('Ainda não há parceiros por aqui');
   });
 
-  it('AC-CG-142 (docs/20 e decisão do líder): no Livre a rota /cartao redireciona para a porta de Rede, sem página intermediária', async () => {
+  it('AC-R27-137 (AC-CG-142, docs/20): no Livre a rota /cartao redireciona direto para Hoje, sem página intermediária', async () => {
     for (const id of ['cg_0003', 'cg_0004']) {
       const app = await bootCaregiverApp(id, { url: URL });
-      expect(app.router.url).toBe('/cuidador/rede');
+      expect(app.router.url).toBe('/cuidador/hoje');
       expect(app.root.querySelector('main [data-role="card-number"]')).toBeNull();
       expect(text(app)).not.toMatch(/NX-\d{4}/);
       TestBed.resetTestingModule();
@@ -208,13 +208,13 @@ describe('Área card (Cartão Nexus)', () => {
     expect(app.root.querySelector('[data-role="card-number"]')).not.toBeNull();
   });
 
-  it('AC-CG-143: no dia em que a assinatura deixa de valer, o cartão é inativado e a rota leva à porta de Rede', async () => {
+  it('AC-CG-143 e AC-R27-137: no dia em que a assinatura deixa de valer, o cartão é inativado e a rota leva a Hoje', async () => {
     const app = await bootCaregiverApp('cg_0026', { url: '/cuidador/hoje' });
     app.clock.setSimulated('2026-11-13', '12:00');
     await app.router.navigateByUrl(URL);
     await settleCaregiver(app.fixture);
     expect(app.context.planId()).toBe('livre');
-    expect(app.router.url).toBe('/cuidador/rede');
+    expect(app.router.url).toBe('/cuidador/hoje');
     expect(app.db.benefitCards.find((c) => c.caregiverId === 'cg_0026')?.status).toBe('inactive');
   });
 

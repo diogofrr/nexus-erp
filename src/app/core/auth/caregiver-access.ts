@@ -36,7 +36,7 @@ export function caregiverAccessBlock(
 
 /** Frase para a tela de entrada quando o cadastro não pode entrar (linguagem simples, sem jargão). */
 export const CAREGIVER_ACCESS_BLOCK_TEXT: Readonly<Record<CaregiverAccessBlock, string>> = {
-  unknown: 'Não encontramos este cadastro neste navegador.',
+  unknown: 'Este cadastro não foi encontrado neste navegador.',
   closed: 'Este cadastro foi encerrado e não pode mais entrar no aplicativo.',
   anonymized: 'Os dados deste cadastro foram anonimizados e ele não pode mais entrar no aplicativo.',
   erased: 'Os dados deste cadastro foram eliminados e ele não pode mais entrar no aplicativo.',

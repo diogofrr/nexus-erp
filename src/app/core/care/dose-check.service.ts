@@ -50,13 +50,13 @@ export class DoseCheckService {
     this.ownership.assertMedication(medicationId);
     const medication = this.db.medications.get(medicationId);
     if (!medication || !medication.active) {
-      throw new DoseCheckError('Este remédio não está na lista de agora.');
+      throw new DoseCheckError('Este remédio não está mais na lista de hoje. Confira os remédios em Rotina.');
     }
     if (!medication.times.includes(time)) {
-      throw new DoseCheckError('Este horário não faz parte dos horários do remédio.');
+      throw new DoseCheckError('Este horário não está cadastrado para o remédio. Confira os horários em Rotina.');
     }
     if (compareDates(date, this.clock.today()) > 0) {
-      throw new DoseCheckError('Só dá para marcar o remédio de hoje ou de um dia que já passou.');
+      throw new DoseCheckError('Só é possível registrar o remédio de hoje ou de um dia anterior.');
     }
     const existing = this.find(medicationId, date, time);
     if (existing) {

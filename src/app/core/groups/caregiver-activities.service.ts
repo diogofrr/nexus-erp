@@ -176,20 +176,20 @@ export class CaregiverActivitiesService {
     const activity = this.visible(activityId);
     const caregiver = this.db.caregivers.get(caregiverId);
     if (!activity || !caregiver || caregiver.status === 'closed') {
-      return { ok: false, error: 'Não encontramos este encontro.' };
+      return { ok: false, error: 'Este encontro não foi encontrado.' };
     }
     const standing = this.standingOf(caregiverId, activity);
     if (standing.kind === 'plan_locked') {
       return { ok: false, error: GROUP_THERAPY_PLAN_BLOCKED };
     }
     if (standing.kind === 'enrolled' || standing.kind === 'waitlist') {
-      return { ok: false, error: 'Você já está neste encontro.' };
+      return { ok: false, error: 'Você já participa deste encontro.' };
     }
     if (standing.kind === 'in_progress') {
       return { ok: false, error: 'Este encontro já começou. As inscrições estão encerradas.' };
     }
     if (!options.contractAccepted) {
-      return { ok: false, error: 'Marque que você leu o contrato de sigilo para entrar.' };
+      return { ok: false, error: 'Marque a caixa para confirmar que você leu o contrato de sigilo.' };
     }
     const full = standing.full;
     const offer = standing.offer;
@@ -226,10 +226,10 @@ export class CaregiverActivitiesService {
   leave(caregiverId: ID, enrollmentId: ID): { ok: true; promoted: ActivityEnrollment[] } | { ok: false; error: string } {
     const enrollment = this.db.activityEnrollments.get(enrollmentId);
     if (!enrollment || enrollment.caregiverId !== caregiverId || !this.ownership.ownsCaregiver(caregiverId)) {
-      return { ok: false, error: 'Não encontramos esta inscrição.' };
+      return { ok: false, error: 'Esta inscrição não foi encontrada.' };
     }
     if (enrollment.status !== 'enrolled' && enrollment.status !== 'waitlist') {
-      return { ok: false, error: 'Você já não está neste encontro.' };
+      return { ok: false, error: 'Você não participa mais deste encontro.' };
     }
     const change = this.membership.cancelEnrollment(enrollmentId, 'saída pedida pelo cuidador');
     return { ok: true, promoted: change.promoted };

@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -9,86 +9,72 @@ import { Database } from '../../../../core/data/database';
 import { NAME_MAX_CHARS, tooLongText } from '../../../../core/rules/text-limits';
 import { ID, ISODate, ISODateTime } from '../../../../core/models';
 import {
-  APPOINTMENT_KIND_LABELS,
   AppointmentKind,
-  AppointmentProblem,
-  appointmentKindsFor,
-  displayAppointmentKind,
+  DEFAULT_APPOINTMENT_KIND,
   betweenDates,
   groupByDay,
+  instantToWhen,
   isPastTime,
   onDate,
   sortByTime,
   windowEnd,
 } from '../../../../core/rules/care-agenda';
-import { IconComponent, IconName } from '../../../../shared/ui/display/icon.component';
+import { IconComponent } from '../../../../shared/ui/display/icon.component';
 import { ErrorSummaryComponent, ErrorSummaryItem } from '../../../../shared/ui/forms/error-summary.component';
 import { FormFieldComponent } from '../../../../shared/ui/forms/form-field.component';
 import { NxInputDirective } from '../../../../shared/ui/forms/input.directive';
 import { ToastService } from '../../../../shared/ui/overlay/toast.service';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
+import { failureText } from '../../state/copy-feedback';
 import { EVENT_TYPE_ICONS, enrolledMeetingsOf } from '../../state/event-type';
 import { OnlineStatusService } from '../../state/online-status.service';
 import { withArticle } from '../../state/people-format';
+import { appointmentKindOptions, appointmentKindView } from '../../state/service-kind';
 import { CgCalendarComponent, CgCalendarEvent } from '../../ui/cg-calendar.component';
 import { CgEmptyComponent } from '../../ui/cg-empty.component';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
+import { CgKindPickerComponent } from '../../ui/cg-kind-picker.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgSheetComponent } from '../../ui/cg-sheet.component';
 import { CgSwitchComponent } from '../../ui/cg-switch.component';
 import { AgendaEntryComponent } from '../components/agenda-entry.component';
 import { RoutineTabsComponent } from '../components/routine-tabs.component';
 import { AgendaEntry } from '../state/agenda-entry';
-import { dayCardHeading, dayHeading, whenText } from '../state/agenda-format';
-import { AgendaError, AgendaService, AppointmentInput } from '../state/agenda.service';
+import { dayCardHeading, dayHeading, suggestedWhen, whenEcho, whenText } from '../state/agenda-format';
+import { AgendaError, AgendaProblem, AgendaService, AppointmentInput } from '../state/agenda.service';
 import { AgendaView, AgendaViewService } from '../state/agenda-view.service';
-
-/**
- * O ícone de cada tipo de compromisso (rodada de 27/11/2026, ponto 12). Provisório aqui: o lote B leva o mapa para um
- * arquivo de `state/` (`state/service-kind.ts`, docs/22-rodada-ux.md, G.2: o mesmo ícone da busca da Rede para os tipos de
- * serviço, com `pill-bottle` na Farmácia) e troca o seletor de texto por ícones.
- */
-const KIND_ICON: Readonly<Record<AppointmentKind, IconName>> = {
-  appointment: 'calendar-check',
-  therapy: 'heart-handshake',
-  physiotherapy: 'accessibility',
-  professional_caregiver: 'hand-heart',
-  home_care: 'house-heart',
-  nursing: 'syringe',
-  pharmacy: 'pill',
-  clinic: 'stethoscope',
-  nutrition: 'apple',
-  legal: 'scale',
-  specialized_service: 'sparkles',
-};
 
 const UPCOMING_DAYS = 14;
 const MORE_DAYS = 30;
 const PAST_DAYS = 7;
 
-/** A frase de cada problema de formulário (UX C5, erros), junto do campo e no resumo. */
-const PROBLEM_TEXT: Readonly<Record<AppointmentProblem | 'kind_required', { field: string; message: string }>> = {
-  title_required: { field: 'title', message: 'Informe o que é o compromisso.' },
+/**
+ * A frase de cada problema do formulário (docs/22-rodada-ux.md, F.6, catálogo 1 a 6), a MESMA junto do campo e no resumo.
+ * "Quando" tem uma mensagem só por vez. `kind_not_allowed` só nasce com o formulário forjado: a tela nunca oferece o
+ * compromisso que o plano não inclui, e a frase não anuncia nada (regra de exibição 1).
+ */
+const PROBLEM_TEXT: Readonly<Record<AgendaProblem, { field: string; message: string }>> = {
+  title_required: { field: 'title', message: 'Informe o nome do compromisso.' },
   title_too_long: { field: 'title', message: tooLongText(NAME_MAX_CHARS) },
   place_too_long: { field: 'place', message: tooLongText(NAME_MAX_CHARS) },
-  kind_required: { field: 'kind', message: 'Escolha o tipo do compromisso.' },
-  date_required: { field: 'date', message: 'Informe o dia do compromisso.' },
-  date_invalid: { field: 'date', message: 'Informe um dia que existe.' },
-  date_past: { field: 'date', message: 'Escolha um dia de hoje em diante.' },
-  time_required: { field: 'time', message: 'Informe a hora do compromisso.' },
-  time_format: { field: 'time', message: 'Informe uma hora no formato 14:00.' },
-  time_past: { field: 'time', message: 'Escolha uma hora que ainda não passou.' },
+  when_required: { field: 'when', message: 'Informe o dia e a hora do compromisso.' },
+  when_invalid: { field: 'when', message: 'Esta data não existe. Confira o dia, o mês e a hora.' },
+  when_past: { field: 'when', message: 'Este dia e esta hora já passaram. Escolha um horário a partir de agora.' },
+  kind_not_allowed: { field: 'kind', message: 'Escolha uma das opções de compromisso da lista.' },
 };
 
 const FIELD_ID: Readonly<Record<string, string>> = {
   title: 'apt-title',
   place: 'apt-place',
   kind: 'apt-kind',
-  date: 'apt-date',
-  time: 'apt-time',
+  when: 'apt-when',
 };
 
-const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fale com a gente.';
+const WHEN_HINT = 'Toque no campo para escolher o dia e a hora.';
+const WHEN_HINT_FROM_CALENDAR = 'Dia escolhido no calendário. Confira a hora.';
+const REMINDER_HINT =
+  'A Nexus avisa você um dia antes e uma hora antes. No protótipo, o aviso aparece somente dentro do aplicativo.';
 
 /**
  * Rotina, aba Agenda (UX C5, `/cuidador/rotina/agenda`): um **calendário do mês** (`app-cg-calendar`) com o detalhe do dia
@@ -100,9 +86,14 @@ const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fal
  * diz "Nada marcado para este dia". Um alternador "Calendário | Lista" guarda o jeito preferido no navegador: a lista
  * (próximos 14 dias agrupados por dia, "Ver anteriores" e "Ver mais datas") continua como era.
  *
- * Tocar num compromisso abre a folha de detalhe (Remarcar, Lembrar de mim, Tirar da agenda). Cada gravação mostra uma
+ * Tocar num compromisso abre a folha de detalhe (Remarcar, Receber lembrete, Excluir compromisso). Cada gravação mostra uma
  * faixa de 8 s com "Desfazer", e o calendário acompanha o dia do que foi adicionado, remarcado ou devolvido. Nada de
  * atendimento, grupo ou escala entra nos textos.
+ *
+ * Rodada de 27/11/2026 (docs/22-rodada-ux.md, seção G): o compromisso é escolhido por ÍCONE com o nome embaixo
+ * (`app-cg-kind-picker`; 11 opções para quem tem a Rede, 2 para o plano Livre, "Consulta ou compromisso" já escolhida) e
+ * o dia e a hora são UM campo só, "Quando" (`datetime-local`), com a data por extenso logo abaixo. O ícone é o que
+ * distingue o compromisso na lista, no calendário e na folha de detalhe.
  */
 @Component({
   selector: 'app-agenda-page',
@@ -110,7 +101,9 @@ const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fal
     AgendaEntryComponent,
     CgCalendarComponent,
     CgEmptyComponent,
+    CgFieldErrorComponent,
     CgHeroComponent,
+    CgKindPickerComponent,
     CgNoteComponent,
     CgSheetComponent,
     CgSwitchComponent,
@@ -191,60 +184,6 @@ const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fal
       display: grid;
       gap: 1.25rem;
     }
-    .routine-kind {
-      display: grid;
-      gap: 0.5rem;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      min-width: 0;
-    }
-    .routine-kind > legend {
-      padding: 0;
-      margin-bottom: 0.5rem;
-      font-weight: var(--fw-semibold);
-    }
-    .routine-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-    }
-    .routine-chip {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      min-height: var(--cg-target);
-      padding: 0 1.125rem;
-      border: 1px solid var(--cg-border);
-      border-radius: var(--cg-radius-pill);
-      background: var(--cg-surface);
-      font-weight: var(--fw-semibold);
-      cursor: pointer;
-    }
-    .routine-chip.is-selected {
-      border-color: var(--cg-action);
-      background: var(--brand-soft);
-      box-shadow: inset 0 0 0 1px var(--cg-action);
-    }
-    .routine-chip__input {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      opacity: 0;
-      cursor: pointer;
-    }
-    .routine-chip:focus-within {
-      outline: 3px solid var(--cg-focus);
-      outline-offset: 3px;
-    }
-    .routine-when {
-      margin: 0;
-      font-size: var(--cg-fs-lead);
-      color: var(--cg-heading);
-    }
   `,
   template: `
     <app-cg-hero title="Rotina" illustration="calendar" />
@@ -316,7 +255,7 @@ const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fal
         @if (hasPast()) {
           <div>
             <button type="button" class="cg-link-btn" [attr.aria-expanded]="showPast()" (click)="showPast.set(!showPast())">
-              {{ showPast() ? 'Esconder anteriores' : 'Ver anteriores' }}
+              {{ showPast() ? 'Ocultar anteriores' : 'Ver anteriores' }}
             </button>
           </div>
         }
@@ -356,94 +295,109 @@ const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fal
       }
     </div>
 
-    <app-cg-sheet [heading]="detailTitle()" [(open)]="detailOpen">
+    <app-cg-sheet [heading]="detailTitle()" size="sm" [(open)]="detailOpen">
       @if (selected(); as apt) {
-        <p class="routine-when">{{ whenOf(apt.at) }}</p>
-        @if (apt.place) {
-          <p class="cg-muted">{{ apt.place }}</p>
-        }
+        <p [class]="'cg-kind-chosen cg-sec--' + kindOf(apt.kind).accent" data-role="detail-kind">
+          <span class="cg-badge cg-badge--sm" aria-hidden="true"><svg [appIcon]="kindOf(apt.kind).icon"></svg></span>
+          <span>{{ kindOf(apt.kind).label }}</span>
+        </p>
+        <dl class="cg-facts">
+          <div class="cg-facts__row">
+            <svg appIcon="calendar-clock"></svg>
+            <dt>Quando</dt>
+            <dd data-role="detail-when">{{ whenOf(apt.at) }}</dd>
+          </div>
+          @if (apt.place) {
+            <div class="cg-facts__row">
+              <svg appIcon="map-pin"></svg>
+              <dt>Local ou profissional</dt>
+              <dd data-role="detail-place">{{ apt.place }}</dd>
+            </div>
+          }
+        </dl>
         <app-cg-switch
-          label="Lembrar de mim"
-          hint="Avisamos um dia antes e 1 hora antes. No protótipo, o aviso aparece só dentro do app."
+          label="Receber lembrete"
+          [hint]="reminderHint"
           [checked]="apt.reminder"
           (checkedChange)="setReminder(apt.id, $event)"
         />
+        <button type="button" class="cg-link-btn cg-sheet-link--danger" data-role="ask-remove" (click)="askRemove()">Excluir compromisso</button>
       }
       <ng-container cgSheetActions>
-        <button type="button" class="btn" (click)="startReschedule()">Remarcar</button>
-        <button type="button" class="btn btn--danger-quiet" (click)="askRemove()">Tirar da agenda</button>
-        <button type="button" class="cg-link-btn" (click)="detailOpen.set(false)">Voltar</button>
+        <button type="button" class="btn btn--primary" data-role="reschedule" (click)="startReschedule()">Remarcar</button>
+        <button type="button" class="cg-link-btn" (click)="detailOpen.set(false)">Fechar</button>
       </ng-container>
     </app-cg-sheet>
 
     <app-cg-sheet [heading]="editingId() ? 'Remarcar compromisso' : 'Novo compromisso'" [(open)]="formOpen">
       <form class="routine-form" [formGroup]="form" novalidate (ngSubmit)="save()">
-        <app-error-summary short [items]="errorItems()" />
+        <app-error-summary action="salvar" [items]="errorItems()" />
 
         @if (editingId()) {
-          <!-- Remarcar muda só o dia e a hora (CXC-018): o resto fica como está. -->
-          <p class="routine-when" data-role="reschedule-what">{{ form.controls.title.value }}</p>
+          <!-- Remarcar muda só o "Quando" (CXC-018, AC-R27-147): o resto fica como está, à vista. -->
+          <p [class]="'cg-kind-chosen cg-sec--' + kindOf(form.controls.kind.value).accent" data-role="reschedule-what">
+            <span class="cg-badge cg-badge--sm" aria-hidden="true"><svg [appIcon]="kindOf(form.controls.kind.value).icon"></svg></span>
+            <span>{{ form.controls.title.value }}</span>
+          </p>
         } @else {
-        <app-form-field label="O que é?" hint="Exemplo: consulta com o cardiologista" controlId="apt-title" [error]="messageOf('title')">
-          <input appInput formControlName="title" autocomplete="off" />
-        </app-form-field>
-
-        <fieldset class="routine-kind" id="apt-kind">
-          <legend>Tipo</legend>
-          <div class="routine-chips">
-            @for (kind of kinds(); track kind) {
-              <label class="routine-chip" [class.is-selected]="form.controls.kind.value === kind">
-                <input class="routine-chip__input" type="radio" name="kind" formControlName="kind" [value]="kind" />
-                @if (form.controls.kind.value === kind) {
-                  <svg appIcon="check" size="sm"></svg>
-                }
-                <span>{{ kindLabels[kind] }}</span>
-              </label>
-            }
-          </div>
+          <app-cg-kind-picker
+            groupId="apt-kind"
+            legend="Qual é o compromisso?"
+            [options]="kindOptions()"
+            [value]="form.controls.kind.value"
+            (valueChange)="chooseKind($event)"
+          />
           @if (messageOf('kind'); as problem) {
-            <span class="field__error"><svg appIcon="circle-alert" size="sm"></svg><span><span class="sr-only">Erro: </span>{{ problem }}</span></span>
+            <app-cg-field-error errorId="apt-kind-error">{{ problem }}</app-cg-field-error>
           }
-        </fieldset>
+
+          <app-form-field label="Nome do compromisso" hint="Exemplo: consulta com o cardiologista." controlId="apt-title" [error]="messageOf('title')">
+            <input appInput formControlName="title" autocomplete="off" />
+          </app-form-field>
         }
 
-        <app-form-field label="Dia" controlId="apt-date" [error]="messageOf('date')">
-          <input appInput type="date" formControlName="date" [attr.min]="today()" />
-        </app-form-field>
-
-        <app-form-field label="Hora" controlId="apt-time" [error]="messageOf('time')">
-          <input appInput type="time" formControlName="time" />
+        <app-form-field label="Quando" [hint]="whenHint()" controlId="apt-when" [error]="messageOf('when')">
+          <input appInput type="datetime-local" formControlName="when" step="300" [attr.min]="whenMin()" (input)="whenAssumed.set(false)" />
+          <p class="cg-when-echo" [class.cg-when-echo--check]="whenAssumed()" data-role="when-echo" aria-live="polite">
+            @if (echo(); as text) {
+              <svg [appIcon]="whenAssumed() ? 'clock' : 'calendar-clock'" size="sm"></svg>
+              <span>{{ text }}@if (whenAssumed()) {. Confira a hora.}</span>
+            }
+          </p>
         </app-form-field>
 
         @if (!editingId()) {
-          <app-form-field label="Onde ou com quem" [optional]="true" controlId="apt-place" [error]="messageOf('place')">
+          <app-form-field label="Local ou profissional" [optional]="true" controlId="apt-place" [error]="messageOf('place')">
             <input appInput formControlName="place" autocomplete="off" />
           </app-form-field>
 
           <app-cg-switch
-            label="Lembrar de mim"
-            hint="Avisamos um dia antes e 1 hora antes. No protótipo, o aviso aparece só dentro do app."
+            label="Receber lembrete"
+            [hint]="reminderHint"
             [checked]="form.controls.reminder.value"
             (checkedChange)="form.controls.reminder.setValue($event)"
           />
         }
-        @if (failure(); as text) {
-          <app-cg-note variant="error">{{ text }}</app-cg-note>
-        }
       </form>
+      @if (failure(); as text) {
+        <app-cg-note cgSheetStatus variant="error" compact data-role="save-failure">{{ text }}</app-cg-note>
+      }
       <ng-container cgSheetActions>
-        <button type="button" class="btn btn--primary" (click)="save()">
+        <button type="button" class="btn btn--primary" data-role="save" (click)="save()">
           {{ editingId() ? 'Salvar novo horário' : 'Salvar compromisso' }}
         </button>
-        <button type="button" class="cg-link-btn" (click)="formOpen.set(false)">Voltar</button>
+        <button type="button" class="cg-link-btn" (click)="formOpen.set(false)">Cancelar</button>
       </ng-container>
     </app-cg-sheet>
 
-    <app-cg-sheet heading="Tirar este compromisso da agenda?" initialFocus="safe-action" [(open)]="confirmOpen">
-      <p>Ele some da sua agenda e dos lembretes.</p>
+    <app-cg-sheet heading="Excluir este compromisso?" size="sm" initialFocus="safe-action" [(open)]="confirmOpen">
+      @if (selected(); as apt) {
+        <p data-role="remove-what"><strong>{{ apt.title }}</strong>, {{ whenOf(apt.at) }}.</p>
+      }
+      <p>O compromisso será excluído da sua agenda e dos lembretes.</p>
       <ng-container cgSheetActions>
-        <button type="button" class="btn btn--danger-quiet" (click)="remove()">Tirar da agenda</button>
-        <button type="button" class="cg-link-btn" (click)="confirmOpen.set(false)">Voltar</button>
+        <button type="button" class="btn btn--danger-quiet" data-role="remove" (click)="remove()">Excluir compromisso</button>
+        <button type="button" class="cg-link-btn" (click)="confirmOpen.set(false)">Manter compromisso</button>
       </ng-container>
     </app-cg-sheet>
   `,
@@ -458,11 +412,11 @@ export class AgendaPage {
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
   protected readonly online = inject(OnlineStatusService);
+  private readonly summary = viewChild(ErrorSummaryComponent);
 
-  /** Os tipos que o plano pode escolher (núcleo): quem não tem a Rede (o Livre) só vê "Consulta ou compromisso" e "Terapia". */
-  protected readonly kinds = computed(() => appointmentKindsFor(this.ctx.planId()));
-  protected readonly kindLabels = APPOINTMENT_KIND_LABELS;
-  protected readonly today = this.ctx.today;
+  /** As opções do seletor por ícone (núcleo): quem não tem a Rede (o Livre) só vê "Consulta ou compromisso" e "Terapia". */
+  protected readonly kindOptions = computed(() => appointmentKindOptions(this.ctx.planId()));
+  protected readonly reminderHint = REMINDER_HINT;
   protected readonly baseWindow = UPCOMING_DAYS;
   protected readonly moreWindow = MORE_DAYS;
 
@@ -480,15 +434,32 @@ export class AgendaPage {
   /** O dia aberto no calendário: hoje, de começo. */
   protected readonly selectedDate = signal<ISODate>(this.ctx.today());
 
+  /** "Quando" veio preenchido pelo calendário e a pessoa ainda não mexeu: o eco pede para conferir a hora (AC-R27-146). */
+  protected readonly whenAssumed = signal(false);
+  /** O nome que a tela preencheu sozinha ao escolher um ícone: só ele pode ser trocado por outro ícone. */
+  private autoTitle = '';
+  /** Há um "novo compromisso" começado e ainda não salvo: reabrir a folha mostra o que a pessoa já digitou. */
+  private newDraftKept = false;
+
   protected readonly form = new FormGroup({
     title: new FormControl('', { nonNullable: true }),
-    kind: new FormControl<AppointmentKind | null>(null),
-    date: new FormControl('', { nonNullable: true }),
-    time: new FormControl('', { nonNullable: true }),
+    kind: new FormControl<AppointmentKind>(DEFAULT_APPOINTMENT_KIND, { nonNullable: true }),
+    when: new FormControl('', { nonNullable: true }),
     place: new FormControl('', { nonNullable: true }),
     reminder: new FormControl(true, { nonNullable: true }),
   });
   private readonly values = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+
+  /** O menor valor do campo "Quando": o agora do relógio do aplicativo. */
+  protected readonly whenMin = computed(() => instantToWhen(this.clock.now()));
+  /** A data por extenso logo abaixo do campo (vazia enquanto não há um dia e uma hora que existem). */
+  protected readonly echo = computed(() => {
+    this.values();
+    return whenEcho(this.form.controls.when.value);
+  });
+  protected readonly whenHint = computed(() => (this.whenAssumed() ? WHEN_HINT_FROM_CALENDAR : WHEN_HINT));
+  /** Problemas que o serviço achou ao gravar e a tela não viu (formulário forjado). */
+  private readonly serviceProblems = signal<readonly AgendaProblem[]>([]);
 
   /** Os problemas do formulário, já com a frase de cada um; só depois da primeira tentativa de salvar. */
   private readonly problems = computed(() => {
@@ -497,18 +468,13 @@ export class AgendaPage {
       return [] as { field: string; message: string }[];
     }
     const raw = this.form.getRawValue();
-    const found = this.agenda
-      .problems({
-        title: raw.title,
-        place: raw.place,
-        date: raw.date === '' ? null : raw.date,
-        time: raw.time === '' ? null : raw.time,
-      })
-      .map((p) => PROBLEM_TEXT[p]);
-    if (!raw.kind) {
-      found.push(PROBLEM_TEXT.kind_required);
-    }
-    return found;
+    const found: AgendaProblem[] = this.agenda.problems({ title: raw.title, place: raw.place, when: raw.when === '' ? null : raw.when });
+    this.serviceProblems().forEach((p) => {
+      if (p === 'kind_not_allowed' && !found.includes(p)) {
+        found.push(p);
+      }
+    });
+    return found.map((p) => PROBLEM_TEXT[p]);
   });
   protected readonly errorItems = computed<ErrorSummaryItem[]>(() =>
     this.problems().map((p) => ({ controlId: FIELD_ID[p.field] ?? 'apt-title', message: p.message })),
@@ -525,8 +491,8 @@ export class AgendaPage {
       this.agenda.appointmentsOf(elderId).forEach((a) => {
         const place = a.place?.trim();
         const date = dateOf(a.at);
-        // O tipo que a tela mostra: para o Livre, um tipo da Rede aparece como "Consulta ou compromisso" (o dado não muda).
-        const kind = displayAppointmentKind(a.kind, this.ctx.planId());
+        // O que a tela mostra: para o Livre, um tipo da Rede aparece como "Consulta ou compromisso" (o dado não muda).
+        const kind = appointmentKindView(a.kind, this.ctx.planId());
         list.push({
           key: a.id,
           at: a.at,
@@ -534,8 +500,10 @@ export class AgendaPage {
           time: timeOf(a.at),
           title: a.title,
           support: place ? place : null,
-          icon: KIND_ICON[kind],
-          kind,
+          icon: kind.icon,
+          kindLabel: kind.label,
+          accent: kind.accent,
+          kind: kind.value,
           forYou: false,
           eventType: null,
           link: null,
@@ -559,6 +527,8 @@ export class AgendaPage {
             title: `Sua conversa com ${psychologist ? withArticle(psychologist.displayName) : 'o psicólogo'}`,
             support: null,
             icon: s.modality === 'online' ? 'video' : s.modality === 'in_person_home' ? 'house' : 'building-2',
+            kindLabel: null,
+            accent: null,
             kind: 'you',
             forYou: true,
             eventType: null,
@@ -578,6 +548,8 @@ export class AgendaPage {
           title: m.title,
           support: null,
           icon: EVENT_TYPE_ICONS[m.type],
+          kindLabel: null,
+          accent: null,
           kind: 'you',
           forYou: true,
           eventType: m.type,
@@ -642,6 +614,26 @@ export class AgendaPage {
     return whenText(at, this.ctx.today());
   }
 
+  /** O ícone, o nome e a tinta que a tela mostra para um compromisso guardado (o Livre nunca vê um tipo da rede). */
+  protected kindOf(kind: string): ReturnType<typeof appointmentKindView> {
+    return appointmentKindView(kind, this.ctx.planId());
+  }
+
+  /**
+   * A pessoa escolheu um ícone. Se o nome está vazio (ou é o que a tela preencheu antes), ele recebe o nome do ícone, e ela
+   * só digita se quiser detalhar; o que ela escreveu nunca é trocado. "Consulta ou compromisso" não preenche nada.
+   */
+  protected chooseKind(kind: AppointmentKind | null): void {
+    const value = kind ?? DEFAULT_APPOINTMENT_KIND;
+    this.form.controls.kind.setValue(value);
+    this.form.controls.kind.markAsDirty();
+    const title = this.form.controls.title;
+    if (title.value.trim() === '' || title.value === this.autoTitle) {
+      this.autoTitle = value === DEFAULT_APPOINTMENT_KIND ? '' : this.kindOf(value).label;
+      title.setValue(this.autoTitle);
+    }
+  }
+
   protected messageOf(field: string): string | null {
     return this.problems().find((p) => p.field === field)?.message ?? null;
   }
@@ -659,10 +651,33 @@ export class AgendaPage {
 
   // ===== Novo e remarcar =====
 
-  /** Abre "Novo compromisso". Com `date` (o dia aberto no calendário), o dia já vem preenchido. */
+  /**
+   * Abre "Novo compromisso", com "Consulta ou compromisso" já escolhida (AC-R27-143). Com `date` (o dia aberto no
+   * calendário), "Quando" já traz esse dia e uma hora sugerida, e o eco pede para conferir a hora (AC-R27-146).
+   */
   protected openNew(date: ISODate = ''): void {
+    // Um formulário fechado sem salvar guarda o que foi digitado enquanto a pessoa continuar nesta tela (UX B.2): fechar pelo
+    // fundo, pelo X ou por "Cancelar" nunca faz ninguém perder o texto. Reabrir mostra tudo como estava.
+    if (this.newDraftKept && this.editingId() === null && this.form.dirty) {
+      if (date) {
+        this.form.controls.when.setValue(suggestedWhen(date, this.clock.now()));
+        this.whenAssumed.set(true);
+      }
+      this.submitted.set(false);
+      this.failure.set(null);
+      this.formOpen.set(true);
+      return;
+    }
     this.editingId.set(null);
-    this.resetForm({ title: '', kind: null, date, time: '', place: '', reminder: true });
+    this.resetForm({
+      title: '',
+      kind: DEFAULT_APPOINTMENT_KIND,
+      when: date ? suggestedWhen(date, this.clock.now()) : '',
+      place: '',
+      reminder: true,
+    });
+    this.whenAssumed.set(date !== '');
+    this.newDraftKept = true;
     this.formOpen.set(true);
   }
 
@@ -683,8 +698,7 @@ export class AgendaPage {
     this.resetForm({
       title: apt.title,
       kind: apt.kind,
-      date: dateOf(apt.at),
-      time: timeOf(apt.at),
+      when: instantToWhen(apt.at),
       place: apt.place ?? '',
       reminder: apt.reminder,
     });
@@ -693,24 +707,30 @@ export class AgendaPage {
     this.formOpen.set(true);
   }
 
-  private resetForm(value: { title: string; kind: AppointmentKind | null; date: ISODate; time: string; place: string; reminder: boolean }): void {
+  private resetForm(value: { title: string; kind: AppointmentKind; when: string; place: string; reminder: boolean }): void {
     this.submitted.set(false);
     this.failure.set(null);
+    this.serviceProblems.set([]);
+    this.whenAssumed.set(false);
+    this.autoTitle = '';
+    this.newDraftKept = false;
     this.form.reset(value);
   }
 
   protected save(): void {
     this.submitted.set(true);
     this.failure.set(null);
+    this.serviceProblems.set([]);
     const raw = this.form.getRawValue();
-    if (this.problems().length > 0 || !raw.kind) {
+    if (this.problems().length > 0) {
+      // O foco vai ao primeiro campo com problema, também quando a lista de erros é a mesma da tentativa anterior (AC-R27-160).
+      this.focusFirstProblem();
       return;
     }
     const input: AppointmentInput = {
       title: raw.title,
       kind: raw.kind,
-      date: raw.date,
-      time: raw.time,
+      when: raw.when,
       place: raw.place,
       reminder: raw.reminder,
     };
@@ -734,6 +754,7 @@ export class AgendaPage {
         });
       } else {
         const created = this.agenda.add(this.ctx.elderId() ?? '', input);
+        this.newDraftKept = false;
         this.formOpen.set(false);
         this.selectDay(dateOf(created.at));
         this.toasts.show({
@@ -744,15 +765,25 @@ export class AgendaPage {
       }
     } catch (error) {
       if (error instanceof AgendaError) {
-        // A regra do núcleo achou o que a tela não viu (a hora passou enquanto a folha estava aberta).
+        // A regra do núcleo achou o que a tela não viu (a hora passou enquanto a folha estava aberta): o erro vai ao campo.
+        this.serviceProblems.set(error.problems);
         this.submitted.set(true);
         this.form.updateValueAndValidity();
+        if (this.problems().length > 0) {
+          this.focusFirstProblem();
+          return;
+        }
       }
-      this.failure.set(SAVE_FAILED);
+      // Falha de sistema: a frase única, junto do botão (nunca a mensagem crua da exceção).
+      this.failure.set(failureText('salvar'));
     }
   }
 
-  // ===== Detalhe: lembrete e tirar da agenda =====
+  private focusFirstProblem(): void {
+    afterNextRender(() => this.summary()?.focus(), { injector: this.injector });
+  }
+
+  // ===== Detalhe: lembrete e excluir =====
 
   protected setReminder(id: ID, reminder: boolean): void {
     this.agenda.setReminder(id, reminder);
@@ -772,7 +803,7 @@ export class AgendaPage {
     this.confirmOpen.set(false);
     this.selectedId.set(null);
     this.toasts.show({
-      message: 'Compromisso retirado.',
+      message: 'Compromisso excluído.',
       durationMs: 8000,
       action: {
         label: 'Desfazer',

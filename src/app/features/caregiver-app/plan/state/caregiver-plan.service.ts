@@ -83,7 +83,7 @@ export class CaregiverPlanService {
     }
     const needsAcceptance = this.needsEmergencyAcceptance(to);
     if (needsAcceptance && !options.emergencyAccepted) {
-      return { ok: false, error: 'Marque que você leu o aviso para continuar.', field: 'acceptance' };
+      return { ok: false, error: 'Marque a caixa para confirmar que você leu o aviso.', field: 'acceptance' };
     }
     try {
       const subscription = this.ensureSubscription();

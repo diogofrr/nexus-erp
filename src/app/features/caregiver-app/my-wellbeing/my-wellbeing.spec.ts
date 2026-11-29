@@ -177,13 +177,16 @@ describe('Área my-wellbeing (Como estou)', () => {
       await boot('cg_0001');
       await click(q('[data-role="bands"]'));
       expect(isOpen('Entender as faixas')).toBe(true);
-      const lines = all('[data-role="bands-sheet"] li').map(text);
+      // Lista de definição: a faixa (com o intervalo) em um termo e a frase embaixo.
+      const lines = all('[data-role="bands-sheet"] dl > div').map((row) => `${text(row.querySelector('dt'))}: ${text(row.querySelector('dd'))}`);
       expect(lines).toEqual([
         'Sobrecarga ausente ou pequena (0 a 20): o cuidado pesa pouco.',
         'Sobrecarga moderada (21 a 40): o cuidado pesa em parte do tempo.',
         'Sobrecarga moderada a severa (41 a 60): o cuidado pesa bastante.',
         'Sobrecarga severa (61 a 88): o cuidado está pesando muito.',
       ]);
+      // Leitura: o rodapé tem só "Fechar".
+      expect(Array.from(sheet('Entender as faixas').querySelectorAll('.cg-sheet__footer button')).map(text)).toEqual(['Fechar']);
       const last = q('[data-role="bands-sheet"]')!.lastElementChild;
       expect(text(last)).toBe('Em qualquer faixa, a equipe está aqui para conversar com você.');
       expect(text(q('[data-role="bands-sheet"]'))).toContain('Não é um diagnóstico.');
@@ -208,7 +211,8 @@ describe('Área my-wellbeing (Como estou)', () => {
       expect(text(q('[data-role="talk-now"]'))).toBe('Falar com a gente agora');
       expect(text(q('[data-role="arrange"]'))).toBe('Combinar um horário');
       const card = text(all('[data-role="review-card"]')[0]);
-      expect(card).toBe('Seu pedido de revisão está com Isabelle. Resposta até 10/11.');
+      // AC-R27-03: o nome completo de quem atende, nunca só o primeiro nome.
+      expect(card).toBe('Seu pedido de revisão está com Isabelle Ramos. Resposta até 10/11.');
       expect(pageText().toLowerCase()).not.toContain('vencid');
       expect(pageText().toLowerCase()).not.toContain('atrasad');
       expect(timelineLines()[0]).toContain('79 pontos');
@@ -227,7 +231,7 @@ describe('Área my-wellbeing (Como estou)', () => {
       await boot('cg_0002');
       const before = app.db.messages.query((m) => m.caregiverId === 'cg_0002').length;
       await click(q('[data-role="arrange"]'));
-      expect(isOpen('Combinar um horário')).toBe(true);
+      expect(isOpen('Agendar um horário')).toBe(true);
       expect(all('app-cg-sheet .cg-choice__label').map(text)).toEqual(['Manhã', 'Tarde', 'Noite']);
       // Sem escolher, não grava.
       await click(q('[data-role="send-arrange"]'));
@@ -245,7 +249,7 @@ describe('Área my-wellbeing (Como estou)', () => {
         body: 'Prefiro que falem comigo de manhã.',
         isSupportRequest: true,
       });
-      expect(isOpen('Combinar um horário')).toBe(false);
+      expect(isOpen('Agendar um horário')).toBe(false);
       expect(text(q('[data-role="arranged"]'))).toBe('Recebemos o seu pedido. A equipe procura você de manhã.');
       await app.router.navigateByUrl('/cuidador/mais/ajuda');
       await flush();
@@ -258,8 +262,8 @@ describe('Área my-wellbeing (Como estou)', () => {
       await boot('cg_0001');
       expect(q('[data-role="review-card"]')).toBeNull();
       await click(q('[data-role="review"]'));
-      expect(isOpen('Pedir revisão')).toBe(true);
-      expect(text(sheet('Pedir revisão'))).toContain(
+      expect(isOpen('Solicitar revisão')).toBe(true);
+      expect(text(sheet('Solicitar revisão'))).toContain(
         'Se você não concorda com algo que a equipe decidiu a partir dos seus resultados, conte aqui. O psicólogo responde por escrito.',
       );
       const field = q<HTMLTextAreaElement>('[data-role="review-field"]')!;
@@ -274,25 +278,25 @@ describe('Área my-wellbeing (Como estou)', () => {
         dueAt: '2026-11-19',
       });
       expect(created.psychologistId).toBe(app.db.caregivers.require('cg_0001').assignedPsychologistId);
-      expect(isOpen('Pedir revisão')).toBe(false);
+      expect(isOpen('Solicitar revisão')).toBe(false);
       expect(text(q('[data-role="review-done"]'))).toBe('Pedido enviado. O psicólogo responde até 19/11.');
       expect(text(q('[data-role="review-card"]'))).toContain('Seu pedido de revisão está com');
       expect(text(q('[data-role="review-card"]'))).toContain('Resposta até 19/11.');
     });
 
-    it('AC-CG-92: texto vazio mostra "Conte em uma frase o que você quer que a equipe reveja." e não grava; o que foi digitado continua se a folha fechar', async () => {
+    it('AC-CG-92: texto vazio mostra "Descreva, em uma frase, o que você deseja que a equipe reveja." e não grava; o que foi digitado continua se a folha fechar', async () => {
       await boot('cg_0001');
       const before = app.db.reviewRequests.size();
       await click(q('[data-role="review"]'));
       await click(q('[data-role="send-review"]'));
-      expect(text(q('[data-role="review-error"]'))).toBe('Erro: Conte em uma frase o que você quer que a equipe reveja.');
+      expect(text(q('[data-role="review-error"]'))).toBe('Erro: Descreva, em uma frase, o que você deseja que a equipe reveja.');
       expect(app.db.reviewRequests.size()).toBe(before);
       const field = q<HTMLTextAreaElement>('[data-role="review-field"]')!;
       field.value = 'oi';
       field.dispatchEvent(new Event('input', { bubbles: true }));
       await click(q('[data-role="send-review"]'));
       expect(app.db.reviewRequests.size()).toBe(before);
-      await click(button('Voltar', sheet('Pedir revisão')));
+      await click(button('Cancelar', sheet('Solicitar revisão')));
       await click(q('[data-role="review"]'));
       expect(q<HTMLTextAreaElement>('[data-role="review-field"]')!.value).toBe('oi');
     });
@@ -302,7 +306,7 @@ describe('Área my-wellbeing (Como estou)', () => {
       const request = app.db.reviewRequests.find((r) => r.caregiverId === 'cg_0002')!;
       app.db.reviewRequests.update(request.id, { answer: 'Revisamos a decisão e mantivemos o acompanhamento. Vamos conversar sobre isso.', answeredAt: '2026-11-04T10:00:00-03:00' });
       await flush();
-      expect(text(q('[data-role="review-card"]'))).toBe('Resposta de Isabelle, em 04/11:');
+      expect(text(q('[data-role="review-card"]'))).toBe('Resposta de Isabelle Ramos, em 04/11:');
       expect(text(q('[data-role="review-answer"]'))).toBe('Revisamos a decisão e mantivemos o acompanhamento. Vamos conversar sobre isso.');
     });
   });
@@ -373,7 +377,7 @@ describe('Área my-wellbeing (Como estou)', () => {
     it('sem nada anotado na semana, a folha diz isso; sem a autorização de saúde o serviço do humor recusa', async () => {
       await boot('cg_0024');
       await click(q('[data-role="week"]'));
-      expect(text(q('[data-role="week-empty"]'))).toBe('Você ainda não anotou nenhum dia nesta semana.');
+      expect(text(q('[data-role="week-empty"]'))).toBe('Você ainda não registrou nenhum dia nesta semana.');
     });
   });
 

@@ -8,7 +8,6 @@ import {
   appointmentFormProblems,
   appointmentInstant,
   appointmentKindsFor,
-  appointmentProblems,
   canUseAppointmentKind,
   displayAppointmentKind,
   instantToWhen,
@@ -145,39 +144,6 @@ describe('Agenda da pessoa idosa (RN-USR-07, RN-USR-09)', () => {
   it('reconhece a hora HH:mm', () => {
     expect(['00:00', '08:30', '23:59'].every(isTimeOfDay)).toBe(true);
     expect(['24:00', '8:30', '08:60', '', 'abc'].some(isTimeOfDay)).toBe(false);
-  });
-
-  describe('problemas do formulário', () => {
-    it('compromisso completo e futuro não tem problema', () => {
-      expect(appointmentProblems({ title: 'Consulta', date: '2026-11-06', time: '15:00' }, NOW)).toEqual([]);
-    });
-
-    it('título vazio, dia e hora em branco', () => {
-      expect(appointmentProblems({ title: '  ', date: null, time: null }, NOW)).toEqual([
-        'title_required',
-        'date_required',
-        'time_required',
-      ]);
-    });
-
-    it('dia que já passou e dia que não existe', () => {
-      expect(appointmentProblems({ title: 'x', date: '2026-11-03', time: '10:00' }, NOW)).toEqual(['date_past']);
-      expect(appointmentProblems({ title: 'x', date: '2026-02-31', time: '10:00' }, NOW)).toEqual(['date_invalid']);
-    });
-
-    it('hoje vale; hoje com hora que já passou não vale; hoje na hora exata vale', () => {
-      expect(appointmentProblems({ title: 'x', date: '2026-11-04', time: '14:00' }, NOW)).toEqual([]);
-      expect(appointmentProblems({ title: 'x', date: '2026-11-04', time: '11:59' }, NOW)).toEqual(['time_past']);
-      expect(appointmentProblems({ title: 'x', date: '2026-11-04', time: '12:00' }, NOW)).toEqual([]);
-    });
-
-    it('hora fora do formato', () => {
-      expect(appointmentProblems({ title: 'x', date: '2026-11-06', time: '25:00' }, NOW)).toEqual(['time_format']);
-    });
-
-    it('a hora de um dia futuro nunca é "já passou"', () => {
-      expect(appointmentProblems({ title: 'x', date: '2026-11-05', time: '07:00' }, NOW)).toEqual([]);
-    });
   });
 
   describe('ordem, dia, intervalo e próximo', () => {

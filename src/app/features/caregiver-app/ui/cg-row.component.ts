@@ -47,6 +47,9 @@ import { IconComponent, IconName } from '../../../shared/ui/display/icon.compone
       <ng-content select="[cgRowLead]" />
       <span class="cg-row__body">
         <span class="cg-row__text">
+          @if (srPrefix(); as prefix) {
+            <span class="sr-only" data-role="row-prefix">{{ prefix }}</span>
+          }
           <span class="cg-row__title">{{ title() }}</span>
           @if (description(); as text) {
             <span class="cg-row__desc">{{ text }}</span>
@@ -65,6 +68,8 @@ import { IconComponent, IconName } from '../../../shared/ui/display/icon.compone
 export class CgRowComponent {
   readonly title = input.required<string>();
   readonly description = input<string>();
+  /** Texto só para o leitor de tela, antes do título (o nome do ícone, quando o título não o diz: "Fisioterapia: "). */
+  readonly srPrefix = input('');
   readonly icon = input<IconName>();
   /** Rota absoluta. Sem ela, a linha é um botão. */
   readonly link = input<string | null>(null);

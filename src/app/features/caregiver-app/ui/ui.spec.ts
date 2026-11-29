@@ -32,7 +32,7 @@ import {
   MoodValue,
   CgRatingValue,
   moodLabel,
-  ratingPairMissingText,
+  ratingPairMissing,
 } from './index';
 
 const click = (el: Element | null | undefined): void => {
@@ -78,7 +78,7 @@ const text = (el: Element | null | undefined): string =>
     <app-cg-switch label="Lembrar deste compromisso" hint="Aviso um dia antes." [(checked)]="remind" />
     <app-cg-mood [(value)]="mood" (chosen)="chosen.set([...chosen(), $event])" />
     @for (slot of slots(); track slot.key) {
-      <app-cg-dose [slot]="slot" (dei)="dei.set([...dei(), $event.time])" (undo)="undone.set([...undone(), $event.time])" />
+      <app-cg-dose [slot]="slot" (given)="given.set([...given(), $event.time])" (undo)="undone.set([...undone(), $event.time])" />
     }
     <app-cg-section title="Encontros" [count]="2" data-role="events">
       <button cgSectionEnd type="button" class="cg-link-btn" data-role="events-end">Ver todos</button>
@@ -90,16 +90,19 @@ const text = (el: Element | null | undefined): string =>
       <app-cg-card [headingLevel]="3" title="Cartão dentro da seção">Texto.</app-cg-card>
       <app-cg-section [headingLevel]="3" title="Dentro da seção."><p>Corpo.</p></app-cg-section>
     </section>
-    <app-cg-rating-pair [(quality)]="quality" [(punctuality)]="punctuality" />
+    <app-cg-rating-pair [(quality)]="quality" [(punctuality)]="punctuality" [showErrors]="tried()" />
     <app-cg-trend [items]="trend" />
     <app-cg-plan-tag plan="sustenta" />
     <app-cg-emergency-note />
     <app-cg-emergency-note variant="full" />
-    <app-cg-sheet heading="Cancelar a conversa?" [(open)]="sheetOpen">
+    <app-cg-sheet heading="Cancelar a conversa?" size="sm" [lead]="sheetLead()" [tone]="sheetTone()" [initialFocus]="sheetFocus()" [(open)]="sheetOpen">
       <p>A conversa será cancelada.</p>
+      @if (sheetError(); as error) {
+        <app-cg-note cgSheetStatus variant="error" compact data-role="sheet-error">{{ error }}</app-cg-note>
+      }
       <ng-container cgSheetActions>
-        <button type="button" class="btn btn--primary" data-role="confirm">Cancelar a conversa</button>
-        <button type="button" class="cg-link-btn" data-role="back" (click)="sheetOpen.set(false)">Voltar</button>
+        <button type="button" class="btn btn--danger-quiet" data-role="confirm">Cancelar a conversa</button>
+        <button type="button" class="cg-link-btn" data-role="back" (click)="sheetOpen.set(false)">Manter a conversa</button>
       </ng-container>
     </app-cg-sheet>
   `,
@@ -114,8 +117,13 @@ class KitHostComponent {
   readonly mood = signal<MoodValue | null>(null);
   readonly chosen = signal<MoodValue[]>([]);
   readonly rowTapped = signal(0);
-  readonly dei = signal<string[]>([]);
+  readonly given = signal<string[]>([]);
   readonly undone = signal<string[]>([]);
+  readonly tried = signal(false);
+  readonly sheetLead = signal<string | undefined>(undefined);
+  readonly sheetTone = signal<'default' | 'danger'>('default');
+  readonly sheetFocus = signal<'title' | 'safe-action'>('title');
+  readonly sheetError = signal<string | null>(null);
   readonly slots = signal<DoseSlot[]>([]);
   readonly quality = signal<CgRatingValue | null>(null);
   readonly punctuality = signal<CgRatingValue | null>(null);
@@ -259,61 +267,91 @@ describe('Kit visual do aplicativo do cuidador (UX Parte A)', () => {
     expect(f.componentInstance.chosen()).toEqual([4, 2]);
   });
 
-  it('dose: dado mostra "Dado às 12:08" e Desfazer; passou do horário em âmbar; no horário o Dei é primário; mais tarde o Dei é secundário', () => {
-    // Agora são 12:00 (relógio simulado). As doses: 08:00 (passou), 12:00 (dada) e 20:00 (a dar).
+  // ===== Rodada de 27/11/2026, ponto 2: a dose com caixa de marcação "Administrado" (docs/22-rodada-ux.md, seção A) =====
+
+  const box = (dose: Element | undefined): HTMLInputElement => {
+    const input = dose?.querySelector<HTMLInputElement>('input.cg-dose__input');
+    if (!input) {
+      throw new Error('caixa de marcação não encontrada');
+    }
+    return input;
+  };
+  /** Marca ou desmarca como a pessoa faz: o navegador troca `checked` e dispara `change`. */
+  const toggle = (input: HTMLInputElement): void => {
+    input.click();
+  };
+
+  it('AC-R27-09, 10 e 15: cada dose tem a caixa nativa "Administrado" com o remédio, a dose e a hora no nome acessível; os estados não dependem só de cor', () => {
+    // Agora são 12:00 (relógio simulado). As doses: 08:00 (passou), 12:00 (administrada) e 20:00 (a administrar).
     const f = mountKit('cg_0001');
     const doses = all(f, '.cg-dose');
     expect(doses).toHaveLength(3);
-    // 08:00 passou do horário.
+    doses.forEach((dose) => {
+      const input = box(dose);
+      expect(input.type).toBe('checkbox');
+      expect(input.closest('label.cg-dose__check')).not.toBeNull();
+      expect(text(dose.querySelector('.cg-dose__label'))).toMatch(/^Administrado/);
+      // Não existe mais botão "Dei" nem link "Desfazer" na linha.
+      expect(dose.querySelector('.cg-dose__action, .cg-dose__undo')).toBeNull();
+      expect(text(dose)).not.toMatch(/\bDei\b|\bDado\b|Desfazer/);
+    });
+    // 08:00 passou do horário: texto próprio, âmbar só nesta linha (a primeira).
     expect(doses[0]?.classList.contains('is-late')).toBe(true);
-    expect(text(doses[0]?.querySelector('.cg-dose__state--late'))).toBe('Ainda não anotado');
+    expect(text(doses[0]?.querySelector('.cg-dose__state--late'))).toBe('Ainda não registrado');
     expect(text(doses[0])).not.toMatch(/passou/i);
-    expect(doses[0]?.querySelector('button')?.classList.contains('btn--primary')).toBe(true);
-    expect(doses[0]?.querySelector('button')?.getAttribute('aria-label')).toBe('Dei o Losartana das 08:00');
-    // 12:00 dada.
+    expect(box(doses[0]).checked).toBe(false);
+    expect(box(doses[0]).getAttribute('aria-label')).toBe('Administrado: Losartana 50 mg, das 08:00');
+    expect(box(doses[0]).getAttribute('aria-describedby')).toBe(doses[0]?.querySelector('.cg-dose__state')?.id);
+    // 12:00 administrada: o visto na caixa e "Administrado às 12:08".
     expect(doses[1]?.classList.contains('is-given')).toBe(true);
-    expect(text(doses[1]?.querySelector('.cg-dose__state--ok'))).toBe('Dado às 12:08');
-    const undo = doses[1]?.querySelector('button');
-    expect(text(undo)).toBe('Desfazer');
-    // CXC-008: o Desfazer é um link pequeno dentro do texto, longe do lugar do Dei (que é o botão da direita).
-    expect(undo?.classList.contains('cg-link-btn')).toBe(true);
-    expect(undo?.closest('.cg-dose__text')).not.toBeNull();
-    expect(doses[1]?.querySelector('.cg-dose__action')).toBeNull();
-    expect(undo?.getAttribute('aria-label')).toBe('Desfazer: Losartana das 12:00 dado às 12:08');
-    // 20:00 a dar: botão secundário.
-    expect(doses[2]?.querySelector('button')?.classList.contains('btn--primary')).toBe(false);
+    expect(box(doses[1]).checked).toBe(true);
+    expect(text(doses[1]?.querySelector('.cg-dose__label'))).toBe('Administrado às 12:08');
+    expect(doses[1]?.querySelector('.cg-dose__box .cg-dose__tick')).not.toBeNull();
+    expect(box(doses[1]).getAttribute('aria-describedby')).toBe(doses[1]?.querySelector('.cg-dose__at')?.id);
+    // 20:00 a administrar: caixa vazia, sem situação escrita.
     expect(doses[2]?.classList.contains('is-late')).toBe(false);
-    // Eventos.
-    click(doses[2]?.querySelector('button'));
-    click(undo);
-    expect(f.componentInstance.dei()).toEqual(['20:00']);
-    expect(f.componentInstance.undone()).toEqual(['12:00']);
+    expect(doses[2]?.classList.contains('is-given')).toBe(false);
+    expect(doses[2]?.querySelector('.cg-dose__state')).toBeNull();
+    expect(doses[2]?.querySelector('.cg-dose__tick')).toBeNull();
+    expect(text(doses[2]?.querySelector('.cg-dose__label'))).toBe('Administrado');
   });
 
-  it('CXC-008: um toque em Desfazer até 1 s depois do Dei é ignorado; depois disso, desfaz', () => {
+  it('AC-R27-12 e 13: marcar emite `given` e desmarcar emite `undo`; a caixa só muda de verdade quando o dado muda', () => {
+    const f = mountKit('cg_0001');
+    const host = f.componentInstance;
+    const doses = all(f, '.cg-dose');
+    toggle(box(doses[2]));
+    expect(host.given()).toEqual(['20:00']);
+    // A tela ainda não gravou: a caixa continua vazia (se a gravação falhar, ela não fica marcada à toa).
+    expect(box(doses[2]).checked).toBe(false);
+    toggle(box(doses[1]));
+    expect(host.undone()).toEqual(['12:00']);
+    expect(box(doses[1]).checked).toBe(true);
+  });
+
+  it('AC-R27-14 (CXC-008): uma desmarcação até 1 s depois da marcação é ignorada e a marca fica; depois disso, desfaz', () => {
     const f = mountKit('cg_0001');
     const host = f.componentInstance;
     const slot = host.slots()[2] as DoseSlot;
-    // A dose das 20:00 ainda é "a dar"; a tela a marca como dada (o componente guarda o instante do toque).
-    const dose = all(f, '.cg-dose')[2];
-    click(dose?.querySelector('button'));
-    expect(host.dei()).toEqual(['20:00']);
+    const dose = (): Element | undefined => all(f, '.cg-dose')[2];
+    toggle(box(dose()));
+    expect(host.given()).toEqual(['20:00']);
     host.slots.set(host.slots().map((item) => (item.key === slot.key ? { ...item, given: true, givenAt: '2026-11-04T12:01:00-03:00' } : item)));
     f.detectChanges();
-    const undo = all(f, '.cg-dose')[2]?.querySelector('button.cg-dose__undo');
-    expect(undo).not.toBeNull();
-    click(undo);
+    expect(box(dose()).checked).toBe(true);
+    // O segundo toque do hábito: nada é emitido e a caixa continua marcada.
+    toggle(box(dose()));
     expect(host.undone()).toEqual([]);
+    expect(box(dose()).checked).toBe(true);
     const realNow = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1500);
-    click(undo);
+    toggle(box(dose()));
     realNow.mockRestore();
     expect(host.undone()).toEqual(['20:00']);
   });
 
-  it('C4: com o foco no Dei (teclado), marcar leva o foco ao Desfazer da mesma linha, e o Desfazer o devolve ao Dei; sem foco na linha, nada rouba o foco', async () => {
+  it('AC-R27-16: o foco continua na MESMA caixa depois de marcar e de desmarcar (a caixa nunca sai do lugar)', async () => {
     const f = mountKit('cg_0001');
     const host = f.componentInstance;
-    const row = (): HTMLElement | undefined => all(f, '.cg-dose')[2];
     const settle = async (): Promise<void> => {
       f.detectChanges();
       await f.whenStable();
@@ -330,32 +368,23 @@ describe('Kit visual do aplicativo do cuidador (UX Parte A)', () => {
         }),
       );
     };
-    const dei = row()?.querySelector<HTMLButtonElement>('.cg-dose__action');
-    dei?.focus();
-    expect(document.activeElement).toBe(dei);
-    click(dei);
+    const input = box(all(f, '.cg-dose')[2]);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    toggle(input);
     setGiven(true);
     await settle();
-    // O botão Dei saiu da tela: o foco não se perde no corpo da página.
-    expect(row()?.querySelector('.cg-dose__action')).toBeNull();
-    expect(document.activeElement).toBe(row()?.querySelector('.cg-dose__undo'));
-    // Depois do tempo de guarda, o Desfazer devolve o foco ao Dei.
+    // É o MESMO elemento, marcado, e o foco não saiu dele.
+    expect(box(all(f, '.cg-dose')[2])).toBe(input);
+    expect(input.checked).toBe(true);
+    expect(document.activeElement).toBe(input);
     const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1500);
-    click(row()?.querySelector('.cg-dose__undo'));
+    toggle(input);
     setGiven(false);
     await settle();
     later.mockRestore();
-    expect(document.activeElement).toBe(row()?.querySelector('.cg-dose__action'));
-
-    // Toque sem foco na linha (o foco está em outro lugar): o foco não é tomado.
-    const elsewhere = document.createElement('button');
-    document.body.append(elsewhere);
-    elsewhere.focus();
-    click(row()?.querySelector('.cg-dose__action'));
-    setGiven(true);
-    await settle();
-    expect(document.activeElement).toBe(elsewhere);
-    elsewhere.remove();
+    expect(input.checked).toBe(false);
+    expect(document.activeElement).toBe(input);
   });
 
   it('CXC-005: com quietLate a dose que passou do horário fica neutra, sem o âmbar', () => {
@@ -367,14 +396,26 @@ describe('Kit visual do aplicativo do cuidador (UX Parte A)', () => {
     const row = (quiet.nativeElement as HTMLElement).querySelector('.cg-dose');
     expect(row?.classList.contains('is-late')).toBe(false);
     expect((quiet.nativeElement as HTMLElement).querySelector('.cg-dose__state--late')).toBeNull();
-    expect(text(row?.querySelector('.cg-dose__state'))).toBe('Ainda não anotado');
+    expect(text(row?.querySelector('.cg-dose__state'))).toBe('Ainda não registrado');
   });
 
-  it('dose: até 30 minutos antes o Dei já é primário', () => {
+  it('dose: de 30 minutos antes em diante a faixa de marcação já fica em destaque (`is-due`); "Alterar horário" só com `editable`', () => {
     const f = mountKit('cg_0001', '19:40');
     const doses = all(f, '.cg-dose');
-    expect(doses[2]?.querySelector('button')?.classList.contains('btn--primary')).toBe(true);
+    expect(doses[2]?.classList.contains('is-due')).toBe(true);
     expect(doses[2]?.classList.contains('is-late')).toBe(false);
+    // Sem `editable` (Hoje) a linha marcada não tem o link; com ele (Remédios), tem, e avisa a tela.
+    expect(doses[1]?.querySelector('.cg-dose__edit')).toBeNull();
+    const editable = TestBed.createComponent(CgDoseComponent);
+    editable.componentRef.setInput('slot', f.componentInstance.slots()[1]);
+    editable.componentRef.setInput('editable', true);
+    const edited: string[] = [];
+    editable.componentInstance.edit.subscribe((slot) => edited.push(slot.time));
+    editable.detectChanges();
+    const link = (editable.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.cg-dose__edit');
+    expect(text(link)).toBe('Alterar horário: Losartana das 12:00');
+    link?.click();
+    expect(edited).toEqual(['12:00']);
   });
 
   it('seção do kit: h2 com a contagem entre parênteses, o detalhe à direita e o corpo embaixo; region com aria-labelledby', () => {
@@ -404,26 +445,52 @@ describe('Kit visual do aplicativo do cuidador (UX Parte A)', () => {
     expect(all(f, '.cg-plan-lock, app-cg-plan-lock')).toHaveLength(0);
   });
 
-  it('nota de 1 a 5: duas notas, cinco botões numerados cada, e a frase do que falta', () => {
+  it('AC-R27-46, 49 e 53: duas perguntas numeradas, cinco notas com a palavra de cada uma, o eco em palavras e o erro dentro da pergunta que falta', () => {
     const f = mountKit('cg_0001');
     const groups = all(f, '.cg-rating');
     expect(groups).toHaveLength(2);
     expect(groups[0]?.querySelectorAll('.cg-rating__score')).toHaveLength(5);
-    expect(text(groups[0]?.querySelector('legend'))).toBe('Como foi o serviço?');
-    expect(text(groups[1]?.querySelector('legend'))).toBe('Como foi a pontualidade e o atendimento?');
+    expect(text(groups[0]?.querySelector('legend'))).toBe('1. Como você avalia a qualidade do serviço?');
+    expect(text(groups[1]?.querySelector('legend'))).toBe('2. Como você avalia a pontualidade e o atendimento?');
     expect(text(groups[0]?.querySelector('.cg-rating__scores'))).toBe('12345');
+    // Cada nota é um rádio nativo (as setas trocam a nota) com a palavra no nome acessível; nunca só o número.
+    const inputs = Array.from(groups[0]?.querySelectorAll<HTMLInputElement>('input') ?? []);
+    expect(inputs.every((input) => input.type === 'radio')).toBe(true);
+    expect(new Set(inputs.map((input) => input.name)).size).toBe(1);
+    expect(inputs.map((input) => input.getAttribute('aria-label'))).toEqual(['1, muito ruim', '2, ruim', '3, regular', '4, bom', '5, muito bom']);
+    // Nenhuma nota vem marcada (marcar de antemão enviesa a coleta).
+    expect(inputs.some((input) => input.checked)).toBe(false);
+    // As pontas ficam escritas e visíveis ao leitor de tela.
     expect(text(groups[0]?.querySelector('.cg-rating__ends'))).toBe('Muito ruimMuito bom');
+    expect(groups[0]?.querySelector('.cg-rating__ends')?.hasAttribute('aria-hidden')).toBe(false);
+    expect(text(groups[0]?.querySelector('.cg-rating__echo'))).toBe('Sua nota: ainda não escolhida');
+    expect(groups[0]?.querySelector('.cg-rating__echo')?.getAttribute('aria-live')).toBe('polite');
     const c = f.componentInstance;
-    expect(ratingPairMissingText(c.quality(), c.punctuality())).toBe('Falta escolher as duas notas');
-    groups[0]?.querySelectorAll<HTMLInputElement>('input')[3]?.click();
+    expect(ratingPairMissing(c.quality(), c.punctuality())).toEqual({
+      quality: 'Escolha uma nota de 1 a 5 para a qualidade do serviço.',
+      punctuality: 'Escolha uma nota de 1 a 5 para a pontualidade e o atendimento.',
+      firstId: 'rating-quality',
+    });
+    // Antes de tentar enviar não há erro à vista.
+    expect(all(f, '.cg-rating .field__error')).toHaveLength(0);
+    inputs[3]?.click();
     f.detectChanges();
     expect(c.quality()).toBe(4);
-    expect(ratingPairMissingText(c.quality(), c.punctuality())).toBe(
-      'Falta escolher a nota da pontualidade e do atendimento',
-    );
-    expect(ratingPairMissingText(null, 5)).toBe('Falta escolher a nota do serviço');
-    expect(ratingPairMissingText(4, 5)).toBeNull();
+    expect(text(groups[0]?.querySelector('.cg-rating__echo'))).toBe('Sua nota: 4, bom');
     expect(all(f, '.cg-rating__score.is-selected')).toHaveLength(1);
+    // Depois de tentar enviar: o erro fica DENTRO da pergunta que falta, ligado ao grupo.
+    c.tried.set(true);
+    f.detectChanges();
+    expect(groups[0]?.querySelector('.field__error')).toBeNull();
+    const error = groups[1]?.querySelector('.field__error');
+    expect(text(error)).toBe('Erro: Escolha uma nota de 1 a 5 para a pontualidade e o atendimento.');
+    expect(error?.querySelector('svg.icon')).not.toBeNull();
+    const group = groups[1]?.querySelector('[role="radiogroup"]');
+    expect(group?.getAttribute('aria-describedby')).toBe(error?.id);
+    expect(group?.getAttribute('aria-invalid')).toBe('true');
+    expect(groups[1]?.id).toBe('rating-punctuality');
+    expect(ratingPairMissing(4, null).firstId).toBe('rating-punctuality');
+    expect(ratingPairMissing(4, 5)).toEqual({ quality: null, punctuality: null, firstId: null });
   });
 
   it('evolução: lista do mais recente ao mais antigo, faixa por extenso, pontos só em legenda e a etiqueta da última', () => {
@@ -474,41 +541,98 @@ describe('Kit visual do aplicativo do cuidador (UX Parte A)', () => {
     expect(root(f).querySelectorAll('a[href^="tel:"], a[href*="wa.me"]')).toHaveLength(0);
   });
 
-  it('folha de baixo: abre como diálogo modal com o foco no título e fecha com "Voltar", Esc e toque no fundo', async () => {
+  it('AC-R27-23: a folha tem cabeçalho com título e "Fechar", corpo, mensagem da ação e rodapé; fecha pelo X, pela ação segura, pelo fundo e por Esc, e o foco volta a quem abriu', async () => {
     const f = mountKit('cg_0001');
     const dialog = root(f).querySelector<HTMLDialogElement>('dialog.cg-sheet');
     expect(dialog?.hasAttribute('open')).toBe(false);
-    expect(dialog?.getAttribute('aria-labelledby')).toBe(root(f).querySelector('.cg-sheet__title')?.id);
+    const title = root(f).querySelector('h2.cg-sheet__title');
+    expect(dialog?.getAttribute('aria-labelledby')).toBe(title?.id);
+    // Anatomia única: cabeçalho, corpo, mensagem da ação e rodapé, nesta ordem, dentro do <dialog>.
+    expect(Array.from(dialog?.children ?? []).map((el) => el.className.split(' ')[0])).toEqual([
+      'cg-sheet__handle',
+      'cg-sheet__header',
+      'cg-sheet__body',
+      'cg-sheet__status',
+      'cg-sheet__footer',
+    ]);
+    expect(dialog?.querySelector('.cg-sheet__header')?.tagName).toBe('HEADER');
+    expect(dialog?.querySelector('.cg-sheet__footer')?.tagName).toBe('FOOTER');
+    expect(dialog?.classList.contains('cg-sheet--sm')).toBe(true);
+    const close = dialog?.querySelector<HTMLButtonElement>('button.cg-sheet__close');
+    expect(close?.getAttribute('aria-label')).toBe('Fechar');
+    expect(close?.getAttribute('type')).toBe('button');
     const trigger = document.createElement('button');
     document.body.append(trigger);
     trigger.focus();
-    f.componentInstance.sheetOpen.set(true);
-    f.detectChanges();
-    await f.whenStable();
+    const openSheet = async (): Promise<void> => {
+      f.componentInstance.sheetOpen.set(true);
+      f.detectChanges();
+      await f.whenStable();
+    };
+    await openSheet();
     expect(dialog?.hasAttribute('open')).toBe(true);
-    expect(document.activeElement).toBe(root(f).querySelector('.cg-sheet__title'));
-    expect(text(root(f).querySelector('.cg-sheet__actions'))).toContain('Cancelar a conversa');
-    // "Voltar" fecha e o foco volta a quem abriu.
+    expect(document.activeElement).toBe(title);
+    expect(text(root(f).querySelector('.cg-sheet__footer'))).toContain('Cancelar a conversa');
+    // AC-R27-25: no máximo um botão principal no rodapé.
+    expect(dialog?.querySelectorAll('.cg-sheet__footer .btn--primary').length).toBeLessThanOrEqual(1);
+    // A ação segura fecha e o foco volta a quem abriu.
     click(root(f).querySelector('[data-role="back"]'));
     f.detectChanges();
     await f.whenStable();
     expect(dialog?.hasAttribute('open')).toBe(false);
     expect(document.activeElement).toBe(trigger);
-    // Toque no fundo escurecido (o alvo é o próprio <dialog>).
-    f.componentInstance.sheetOpen.set(true);
+    // O X do cabeçalho.
+    await openSheet();
+    click(close);
     f.detectChanges();
     await f.whenStable();
+    expect(f.componentInstance.sheetOpen()).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+    // Toque no fundo escurecido (o alvo é o próprio <dialog>).
+    await openSheet();
     dialog?.click();
     f.detectChanges();
     expect(f.componentInstance.sheetOpen()).toBe(false);
     // Esc (o navegador dispara "close").
-    f.componentInstance.sheetOpen.set(true);
-    f.detectChanges();
-    await f.whenStable();
+    await openSheet();
     dialog?.dispatchEvent(new Event('close'));
     f.detectChanges();
     expect(f.componentInstance.sheetOpen()).toBe(false);
     trigger.remove();
+  });
+
+  it('AC-R27-25 e 28: na confirmação o foco inicial fica na ação SEGURA (a última do rodapé), que leva o nome do objeto; `lead`, `tone` e a mensagem da ação', async () => {
+    const f = mountKit('cg_0001');
+    const host = f.componentInstance;
+    const dialog = root(f).querySelector<HTMLDialogElement>('dialog.cg-sheet');
+    host.sheetFocus.set('safe-action');
+    host.sheetLead.set('Quinta, 06/11, às 14:00.');
+    host.sheetTone.set('danger');
+    host.sheetError.set('Não foi possível salvar. Tente novamente. Se o problema continuar, fale conosco.');
+    host.sheetOpen.set(true);
+    f.detectChanges();
+    await f.whenStable();
+    const safe = root(f).querySelector<HTMLElement>('[data-role="back"]');
+    expect(document.activeElement).toBe(safe);
+    expect(text(safe)).toBe('Manter a conversa');
+    expect(text(safe)).not.toMatch(/^(Sim|OK|Voltar)$/);
+    // A ação destrutiva usa o perigo suave, nunca o botão principal.
+    expect(root(f).querySelector('[data-role="confirm"]')?.classList.contains('btn--danger-quiet')).toBe(true);
+    // A frase de apoio descreve a folha.
+    const lead = dialog?.querySelector('.cg-sheet__lead');
+    expect(text(lead)).toBe('Quinta, 06/11, às 14:00.');
+    expect(dialog?.getAttribute('aria-describedby')).toBe(lead?.id);
+    // Tom de perigo: o emblema de atenção, decorativo.
+    expect(dialog?.classList.contains('cg-sheet--danger')).toBe(true);
+    expect(dialog?.querySelector('.cg-sheet__emblem')?.getAttribute('aria-hidden')).toBe('true');
+    // O erro de ação fica na faixa logo acima do rodapé, com role="alert" e ícone.
+    const status = dialog?.querySelector('.cg-sheet__status [data-role="sheet-error"]');
+    expect(status?.getAttribute('role')).toBe('alert');
+    expect(status?.classList.contains('cg-note--compact')).toBe(true);
+    expect(status?.querySelector('svg.icon')).not.toBeNull();
+    expect(text(status)).toContain('Não foi possível salvar.');
+    host.sheetOpen.set(false);
+    f.detectChanges();
   });
 
   it('CXC-013: o voltar do aparelho fecha a folha (e não sai da tela); ao fechar pelo botão a entrada de histórico é retirada', async () => {
@@ -601,7 +725,7 @@ describe('Kit visual do aplicativo do cuidador (UX Parte A)', () => {
   });
 });
 
-describe('Diálogo "Como falar com a gente" (UX A.2.16)', () => {
+describe('Folha "Fale conosco" (UX A.2.16; docs/22-rodada-ux.md, B.5)', () => {
   let app: BootedCaregiverApp;
   const q = <T extends Element = HTMLElement>(selector: string): T | null =>
     app.root.querySelector<T>(selector);
@@ -618,33 +742,44 @@ describe('Diálogo "Como falar com a gente" (UX A.2.16)', () => {
     Reflect.deleteProperty(window.navigator, 'clipboard');
   });
 
-  it('CXC-016: à vista só o canal preferido e o telefone; os outros atrás de "Mais jeitos" (João prefere telefone)', async () => {
+  it('CXC-016 e B.5: "Fale conosco" mostra o canal preferido e o telefone; os outros ficam atrás de "Ver outros canais" (João prefere telefone)', async () => {
     app = await bootCaregiverApp('cg_0003', { url: '/cuidador/hoje' });
-    expect(q('dialog.cg-sheet')?.hasAttribute('open')).toBe(false);
+    const dialog = (): HTMLElement | null => q('app-cg-contact-dialog dialog.cg-sheet');
+    const within = <T extends Element = HTMLElement>(selector: string): T[] => Array.from(dialog()?.querySelectorAll<T>(selector) ?? []);
+    expect(dialog()?.hasAttribute('open')).toBe(false);
     await open();
-    expect(q('dialog.cg-sheet')?.hasAttribute('open')).toBe(true);
-    expect(text(q('.cg-sheet__title'))).toBe('Como falar com a gente');
-    // O telefone é o canal preferido dele: só ele fica à vista; os outros três ficam atrás de "Mais jeitos".
-    expect(all('.cg-contact__name').map((n) => text(n).replace(' Seu canal preferido', ''))).toEqual(['Telefone']);
-    const more = q('[data-role="more-ways"]');
-    expect(text(more)).toBe('Mais jeitos');
+    expect(dialog()?.hasAttribute('open')).toBe(true);
+    expect(text(dialog()?.querySelector('.cg-sheet__title'))).toBe('Fale conosco');
+    expect(text(dialog()?.querySelector('.cg-contact__lead'))).toBe('Escolha o canal de sua preferência.');
+    // O telefone é o canal preferido dele: só ele fica na lista principal; os outros três ficam na lista dos outros canais, oculta.
+    const names = (list: string): string[] => within(`[data-role="${list}"] .cg-contact__name > span`).map(text);
+    expect(names('main-channels')).toEqual(['Telefone']);
+    const more = dialog()?.querySelector<HTMLElement>('[data-role="more-ways"]');
+    expect(text(more)).toBe('Ver outros canais');
     expect(more?.getAttribute('aria-expanded')).toBe('false');
+    const others = dialog()?.querySelector<HTMLElement>('[data-role="more-channels"]');
+    expect(others?.hidden).toBe(true);
+    expect(more?.getAttribute('aria-controls')).toBe(others?.id);
     click(more);
     await settleCaregiver(app.fixture);
-    expect(all('.cg-contact__name').map((n) => text(n).replace(' Seu canal preferido', ''))).toEqual([
-      'Telefone',
-      'WhatsApp',
-      'Mensagem no aplicativo',
-      'E-mail',
-    ]);
+    expect(others?.hidden).toBe(false);
+    expect(text(more)).toBe('Ocultar outros canais');
+    expect(names('more-channels')).toEqual(['WhatsApp', 'Mensagem no aplicativo', 'E-mail']);
     // O e-mail tem a classe que o deixa menor e sem quebrar no meio.
-    expect(q('[data-role="value-email"]')?.classList.contains('cg-contact__value--email')).toBe(true);
-    expect(text(all('.cg-contact__name')[0])).toContain('Seu canal preferido');
-    expect(all('.cg-contact__tag')).toHaveLength(1);
-    expect(text(q('[data-role="value-phone"]'))).toBe('(34) 90000-0000');
-    expect(text(q('.cg-sheet__body'))).toContain('No protótipo, a ligação não é feita.');
-    expect(text(q('.cg-sheet__body'))).toContain('Em emergência, ligue 192 (SAMU).');
-    expect(all('a[href^="tel:"], a[href*="wa.me"]')).toHaveLength(0);
+    expect(dialog()?.querySelector('[data-role="value-email"]')?.classList.contains('cg-contact__value--email')).toBe(true);
+    // O selo "Seu canal preferido" aparece uma vez, no canal preferido (texto, nunca só cor).
+    expect(within('[data-role="preferred"]').map(text)).toEqual(['Seu canal preferido']);
+    expect(within('[data-role="preferred"]')[0]?.closest('[data-channel]')?.getAttribute('data-channel')).toBe('phone');
+    expect(text(dialog()?.querySelector('[data-role="value-phone"]'))).toBe('(34) 90000-0000');
+    // Cada canal tem UMA ação.
+    within('.cg-contact__item').forEach((item) => expect(item.querySelectorAll('.cg-contact__action')).toHaveLength(1));
+    // O aviso de protótipo é uma frase pequena só no telefone, e a segurança é UMA linha (no lugar dos dois avisos empilhados).
+    expect(within('[data-role="prototype-call"]').map(text)).toEqual(['No protótipo, a ligação não é feita.']);
+    expect(text(dialog()?.querySelector('[data-role="safety"]'))).toBe('Em emergência de saúde, ligue 192 (SAMU).');
+    expect(within('.cg-note')).toHaveLength(0);
+    // Leitura: o rodapé tem só "Fechar".
+    expect(within('.cg-sheet__footer button').map(text)).toEqual(['Fechar']);
+    expect(within('a[href^="tel:"], a[href*="wa.me"]')).toHaveLength(0);
   });
 
   it('fora do horário comercial o telefone diz quando abre (relógio simulado)', async () => {
@@ -658,7 +793,7 @@ describe('Diálogo "Como falar com a gente" (UX A.2.16)', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
     await open();
-    const copy = all<HTMLButtonElement>('.cg-contact__action').find((b) => text(b) === 'Copiar número');
+    const copy = all<HTMLButtonElement>('[data-channel="phone"] .cg-contact__action').find((b) => text(b) === 'Copiar número');
     click(copy);
     await settleCaregiver(app.fixture);
     expect(writeText).toHaveBeenCalledWith('(34) 90000-0000');
@@ -667,7 +802,7 @@ describe('Diálogo "Como falar com a gente" (UX A.2.16)', () => {
     writeText.mockRejectedValue(new Error('negado'));
     click(copy);
     await settleCaregiver(app.fixture);
-    expect(text(q('.cg-contact__status'))).toBe('Não foi possível copiar. Segure sobre o número e escolha Copiar.');
+    expect(text(q('.cg-contact__status'))).toBe('Não foi possível copiar. Mantenha o dedo sobre o número e escolha Copiar.');
     // CXC-016: a falha fica ao lado do botão tocado, em cor de aviso; o sucesso, em verde.
     expect(q('.cg-contact__status')?.classList.contains('cg-contact__status--warn')).toBe(true);
     expect(q('.cg-contact__status')?.closest('.cg-contact__item')?.querySelector('.cg-contact__action')).toBe(copy);
@@ -697,7 +832,7 @@ describe('Diálogo "Como falar com a gente" (UX A.2.16)', () => {
     expect(q('dialog.cg-sheet')?.hasAttribute('open')).toBe(true);
   });
 
-  it('"Escrever mensagem" leva a Falar com a Nexus e fecha o diálogo; "Voltar" também fecha', async () => {
+  it('"Escrever mensagem" leva a Falar com a Nexus e fecha a folha; "Fechar" também fecha', async () => {
     app = await bootCaregiverApp('cg_0001');
     await open();
     click(all('a.cg-contact__action')[0]);
@@ -705,7 +840,7 @@ describe('Diálogo "Como falar com a gente" (UX A.2.16)', () => {
     expect(app.router.url).toBe('/cuidador/mais/ajuda');
     expect(TestBed.inject(ContactDialogService).isOpen()).toBe(false);
     await open();
-    click(q('.cg-sheet__actions .cg-link-btn'));
+    click(q('[data-role="contact-close"]'));
     await settleCaregiver(app.fixture);
     expect(TestBed.inject(ContactDialogService).isOpen()).toBe(false);
     expect(q('dialog.cg-sheet')?.hasAttribute('open')).toBe(false);

@@ -32,6 +32,8 @@ import { firstNameOf } from '../../state/people-format';
 import { CgCardComponent } from '../../ui/cg-card.component';
 import { CgChoiceGroupComponent } from '../../ui/cg-choice-group.component';
 import { CgEmergencyNoteComponent } from '../../ui/cg-emergency-note.component';
+import { failureText } from '../../state/copy-feedback';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgPageHeaderComponent } from '../../ui/cg-page-header.component';
 import { CgRowComponent } from '../../ui/cg-row.component';
@@ -95,7 +97,6 @@ const HEALTH_SHORT =
   'A equipe de psicologia usa as suas respostas à escala de cansaço para cuidar de você de perto. Só o psicólogo que acompanha você e o responsável técnico veem.';
 
 const OTHER_CONSENTS: readonly ConsentKey[] = SIGNUP_CONSENTS.filter((key) => key !== 'health_data');
-const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fale com a gente.';
 
 /** Escolha obrigatória (cartões e lista): a frase diz o que escolher. */
 const chosen =
@@ -127,6 +128,7 @@ interface Draft {
     CgCardComponent,
     CgChoiceGroupComponent,
     CgEmergencyNoteComponent,
+    CgFieldErrorComponent,
     CgNoteComponent,
     CgPageHeaderComponent,
     CgRowComponent,
@@ -259,14 +261,6 @@ interface Draft {
       margin: 0;
       font-size: var(--cg-fs-lead);
     }
-    .start-error {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.5rem;
-      margin: 0;
-      color: var(--cg-error-fg);
-      font-size: var(--cg-fs-small);
-    }
     .start-select {
       width: 100%;
     }
@@ -304,10 +298,7 @@ interface Draft {
 
         @case ('step') {
           <app-stepper label="Etapas do cadastro" [steps]="steps" [current]="step()" />
-          <app-error-summary short [items]="errors()" />
-          @if (failure(); as text) {
-            <app-cg-note variant="error">{{ text }}</app-cg-note>
-          }
+          <app-error-summary action="continuar" [items]="errors()" />
 
           @switch (step()) {
             @case (0) {
@@ -373,7 +364,7 @@ interface Draft {
                     (valueChange)="elder.controls.dependency.setValue($event)"
                   />
                   @if (submitted() && elder.controls.dependency.invalid) {
-                    <p class="start-error"><span class="sr-only">Erro: </span>Escolha como está a rotina dela.</p>
+                    <app-cg-field-error errorId="st-dependency-error">Escolha como está a rotina da pessoa.</app-cg-field-error>
                   }
                 </div>
                 <p class="cg-muted">Os remédios você cadastra depois, em Rotina.</p>
@@ -396,13 +387,13 @@ interface Draft {
                 </app-form-field>
                 <div id="st-channel">
                   <app-cg-choice-group
-                    legend="Como você prefere que a gente fale com você?"
+                    legend="Como você prefere receber o nosso contato?"
                     [options]="channelChoices"
                     [value]="daily.controls.channel.value"
                     (valueChange)="chooseChannel($event)"
                   />
                   @if (submitted() && daily.controls.channel.invalid) {
-                    <p class="start-error"><span class="sr-only">Erro: </span>Escolha como você prefere que a gente fale com você.</p>
+                    <app-cg-field-error errorId="st-channel-error">Escolha como você prefere receber o nosso contato.</app-cg-field-error>
                   }
                 </div>
                 @if (daily.controls.channel.value === 'whatsapp') {
@@ -561,7 +552,7 @@ interface Draft {
                   Li e entendi o aviso de emergência e dos canais.
                 </app-checkbox>
                 @if (noticeMissing()) {
-                  <p class="start-error"><span class="sr-only">Erro: </span>Marque que você leu o aviso para criar a conta.</p>
+                  <app-cg-field-error errorId="st-notice-error">Marque a caixa para confirmar que você leu o aviso.</app-cg-field-error>
                 }
               </div>
             }
@@ -569,6 +560,10 @@ interface Draft {
 
           @if (savedAt(); as saved) {
             <p class="start-status" role="status">Rascunho salvo às {{ time(saved) }}</p>
+          }
+          @if (failure(); as text) {
+            <!-- Erro de ação: junto do botão que falhou, nunca no alto da página (UX F.4). -->
+            <app-cg-note variant="error" compact data-role="save-failure">{{ text }}</app-cg-note>
           }
           <div class="cg-action-bar start-bar">
             @if (step() > 0) {
@@ -672,12 +667,12 @@ export class StartPage {
     fullName: new FormControl('', { nonNullable: true, validators: ELDER_VALIDATORS.fullName }),
     birthDate: new FormControl('', { nonNullable: true, validators: ELDER_VALIDATORS.birthDate(this.today) }),
     relationship: new FormControl<Relationship | null>(null, [chosen('Escolha quem é essa pessoa para você.')]),
-    dependency: new FormControl<Dependency | null>(null, [chosen('Escolha como está a rotina dela.')]),
+    dependency: new FormControl<Dependency | null>(null, [chosen('Escolha como está a rotina da pessoa.')]),
   });
 
   protected readonly daily = new FormGroup({
     hours: new FormControl<number | null>(null, HOURS_VALIDATORS),
-    channel: new FormControl<Channel | null>(null, [chosen('Escolha como você prefere que a gente fale com você.')]),
+    channel: new FormControl<Channel | null>(null, [chosen('Escolha como você prefere receber o nosso contato.')]),
     whatsapp: new FormControl('', {
       nonNullable: true,
       validators: [
@@ -691,7 +686,7 @@ export class StartPage {
           }
           return value.length < 14 || validateFictitiousPhone(value).valid
             ? null
-            : { phone: { message: 'O telefone deve ter o formato (34) 90000-0000.' } };
+            : { phone: { message: 'Informe o telefone com o DDD, por exemplo (34) 90000-0000.' } };
         },
       ],
     }),
@@ -984,7 +979,7 @@ export class StartPage {
     this.errors.set([]);
     if (!this.noticeAccepted()) {
       this.noticeMissing.set(true);
-      this.errors.set([{ controlId: 'st-notice', message: 'Marque que você leu o aviso para criar a conta.' }]);
+      this.errors.set([{ controlId: 'st-notice', message: 'Marque a caixa para confirmar que você leu o aviso.' }]);
       return;
     }
     this.noticeMissing.set(false);
@@ -1008,7 +1003,7 @@ export class StartPage {
         this.failure.set(error.message);
         return;
       }
-      this.failure.set(SAVE_FAILED);
+      this.failure.set(failureText('salvar'));
     }
   }
 

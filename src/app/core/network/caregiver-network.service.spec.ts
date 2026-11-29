@@ -106,11 +106,11 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
 
     it('recusa profissional suspenso, inexistente ou sem a cláusula, com a frase do cuidador', () => {
       const suspended = network.createRequest('cg_0002', { providerId: 'prv_14', need: 'Nutrição', modality: 'at_provider' });
-      expect(suspended).toEqual({ ok: false, error: 'Não encontramos este profissional.' });
+      expect(suspended).toEqual({ ok: false, error: 'Este profissional não foi encontrado.' });
       const ghost = network.createRequest('cg_0002', { providerId: 'prv_99', need: 'Nutrição', modality: 'at_provider' });
-      expect(ghost).toEqual({ ok: false, error: 'Não encontramos este profissional.' });
+      expect(ghost).toEqual({ ok: false, error: 'Este profissional não foi encontrado.' });
       const noClause = network.createRequest('cg_0002', { providerId: 'prv_20', need: 'Cuidadora', modality: 'home' });
-      expect(noClause).toEqual({ ok: false, error: 'No momento não é possível pedir este profissional pelo app. A equipe pode ajudar.' });
+      expect(noClause).toEqual({ ok: false, error: 'No momento, não é possível solicitar este profissional pelo aplicativo. A nossa equipe pode ajudar.' });
     });
 
     it('confere a necessidade e o local junto do campo', () => {
@@ -133,7 +133,7 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
     it('cancela só o pedido enviado ou aceito, e só o dono', () => {
       const created = network.createRequest('cg_0002', { providerId: 'prv_01', need: 'Fisioterapia', modality: 'home' });
       const id = created.ok ? created.value.id : '';
-      expect(network.cancelRequest('cg_0004', id)).toEqual({ ok: false, error: 'Não encontramos este pedido.' });
+      expect(network.cancelRequest('cg_0004', id)).toEqual({ ok: false, error: 'Este pedido não foi encontrado.' });
       const cancelled = network.cancelRequest('cg_0002', id);
       expect(cancelled.ok && cancelled.value.status).toBe('cancelled_by_user');
       expect(network.cancelRequest('cg_0002', id)).toEqual({ ok: false, error: 'Este pedido não pode mais ser cancelado.' });
@@ -160,7 +160,7 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
     });
 
     it('uma avaliação por serviço e só do dono', () => {
-      expect(network.evaluate('cg_0002', 'srq_0126', { technical: 5, punctuality: 5 })).toEqual({ ok: false, error: 'Não encontramos este serviço.' });
+      expect(network.evaluate('cg_0002', 'srq_0126', { technical: 5, punctuality: 5 })).toEqual({ ok: false, error: 'Este serviço não foi encontrado.' });
       expect(network.evaluate('cg_0008', 'srq_0126', { technical: 5, punctuality: 5 }).ok).toBe(true);
       const again = network.evaluate('cg_0008', 'srq_0126', { technical: 1, punctuality: 1 });
       expect(again.ok).toBe(false);
@@ -171,7 +171,7 @@ describe('rede vista pelo cuidador (RN-REDE-10, 18, 19, 30, RN-ARP-02, 04, 16, R
     it('só avalia serviço concluído', () => {
       const created = network.createRequest('cg_0002', { providerId: 'prv_01', need: 'Fisioterapia', modality: 'home' });
       const id = created.ok ? created.value.id : '';
-      expect(network.evaluate('cg_0002', id, { technical: 5, punctuality: 5 })).toEqual({ ok: false, error: 'Só dá para avaliar um serviço concluído.' });
+      expect(network.evaluate('cg_0002', id, { technical: 5, punctuality: 5 })).toEqual({ ok: false, error: 'Só é possível avaliar um serviço concluído.' });
     });
 
     it('corrige em até 7 dias (inclusive) e depois diz que o prazo acabou', () => {

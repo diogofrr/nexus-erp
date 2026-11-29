@@ -17,7 +17,6 @@ import { Clock } from '../../../../core/clock/clock.service';
 import { dateOf } from '../../../../core/clock/date-utils';
 import { ID } from '../../../../core/models';
 import { CaregiverNetworkService, OrderView } from '../../../../core/network/caregiver-network.service';
-import { BadgeComponent } from '../../../../shared/ui/display/badge.component';
 import { IconComponent } from '../../../../shared/ui/display/icon.component';
 import { FormFieldComponent } from '../../../../shared/ui/forms/form-field.component';
 import { NxInputDirective } from '../../../../shared/ui/forms/input.directive';
@@ -27,7 +26,7 @@ import { dayMonth, formatDayShort, relativeDateTime } from '../../state/day-form
 import { CgEmptyComponent } from '../../ui/cg-empty.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgNoteComponent, CgNoteVariant } from '../../ui/cg-note.component';
-import { CgRatingPairComponent, ratingPairMissingText } from '../../ui/cg-rating-pair.component';
+import { CgRatingPairComponent, ratingPairMissing } from '../../ui/cg-rating-pair.component';
 import { CgRatingValue } from '../../ui/cg-rating.component';
 import { CgSealComponent, CgSealTone } from '../../ui/cg-seal.component';
 import { CgSheetComponent } from '../../ui/cg-sheet.component';
@@ -41,13 +40,17 @@ import {
 } from '../state/network-copy';
 import { ProviderAvatarComponent } from '../ui/provider-avatar.component';
 
-type SheetMode = 'details' | 'cancel' | 'evaluate' | 'correct';
+type SheetMode = 'details' | 'cancel' | 'evaluate' | 'correct' | 'thanks';
 
-/** A cor do selo da situação: nunca só cor (o ícone e o texto vêm juntos); "Concluído: avalie" ganha o dourado. */
+/** O limite do comentário (RN-ARP-02) e a partir de quantos caracteres o contador passa a ser anunciado. */
+const COMMENT_MAX = 500;
+const COMMENT_ANNOUNCE_FROM = 450;
+
+/**
+ * A cor do selo da situação: nunca só cor (o ícone e o texto vêm juntos). O dourado é exclusivo do selo de bem avaliado
+ * (docs/22-rodada-ux.md, E.3): "Concluído: aguardando a sua avaliação" usa o azul de cuidado.
+ */
 function sealToneOf(status: StatusView): CgSealTone {
-  if (status.icon === 'star') {
-    return 'gold';
-  }
   return status.variant === 'success' ? 'ok' : status.variant === 'info' ? 'care' : 'neutral';
 }
 
@@ -80,7 +83,6 @@ interface Banner {
   imports: [
     NgTemplateOutlet,
     RouterLink,
-    BadgeComponent,
     IconComponent,
     FormFieldComponent,
     NxInputDirective,
@@ -100,7 +102,6 @@ interface Banner {
       .nx-prev > summary { display: flex; align-items: center; gap: 0.5rem; min-height: var(--cg-target); padding: 0.5rem 0; font-family: var(--font-serif); font-size: var(--cg-fs-h2); color: var(--cg-heading); cursor: pointer; }
       .nx-prev[open] > summary { margin-bottom: 0.75rem; }
       .nx-sheet-block p { margin: 0; }
-      .nx-missing { margin: 0; color: var(--cg-soft-fg); font-weight: var(--fw-semibold); }
     `,
   ],
   template: `
@@ -117,7 +118,7 @@ interface Banner {
       } @else {
         @if (toEvaluate().length > 0) {
           <section aria-labelledby="orders-evaluate" data-role="group-evaluate">
-            <h2 class="cg-section__title" id="orders-evaluate">Precisa da sua avaliação</h2>
+            <h2 class="cg-section__title" id="orders-evaluate">Aguardando a sua avaliação</h2>
             <ul class="cg-list">
               @for (row of toEvaluate(); track row.id) {
                 <li>
@@ -169,14 +170,34 @@ interface Banner {
       </button>
     </ng-template>
 
-    <app-cg-sheet [heading]="heading()" [open]="sheetOpen()" (openChange)="onSheetChange($event)">
+    <app-cg-sheet
+      [heading]="heading()"
+      [lead]="lead()"
+      [size]="mode() === 'cancel' || mode() === 'thanks' ? 'sm' : 'md'"
+      [open]="sheetOpen()"
+      (openChange)="onSheetChange($event)"
+    >
       @if (selected(); as o) {
         @switch (mode()) {
           @case ('details') {
             <div class="nx-sheet-block cg-stack cg-stack--tight" data-role="details">
-              <p><strong>O que você pediu:</strong> {{ o.request.need }}</p>
-              <p><strong>Onde:</strong> {{ modality(o) }}</p>
-              <p><app-badge [variant]="statusOf(o).variant" [icon]="statusOf(o).icon">{{ statusOf(o).label }}</app-badge></p>
+              <dl class="cg-facts">
+                <div class="cg-facts__row">
+                  <svg appIcon="clipboard-list"></svg>
+                  <dt>O que você pediu</dt>
+                  <dd>{{ o.request.need }}</dd>
+                </div>
+                <div class="cg-facts__row">
+                  <svg appIcon="map-pin"></svg>
+                  <dt>Onde</dt>
+                  <dd>{{ modality(o) }}</dd>
+                </div>
+                <div class="cg-facts__row">
+                  <svg appIcon="info"></svg>
+                  <dt>Situação</dt>
+                  <dd><app-cg-seal [tone]="toneOf(o)" [icon]="statusOf(o).icon" data-role="detail-status">{{ statusOf(o).label }}</app-cg-seal></dd>
+                </div>
+              </dl>
               <ul class="nx-steps" aria-label="Linha do tempo do pedido">
                 @for (step of stepLines(); track step) {
                   <li>{{ step }}</li>
@@ -190,35 +211,56 @@ interface Banner {
               }
               @if (o.evaluation; as ev) {
                 <p data-role="evaluation">
-                  Você avaliou este serviço: {{ ev.technical }} de 5 no serviço e {{ ev.punctuality }} de 5 na pontualidade e no atendimento.
+                  Você avaliou este serviço: {{ ev.technical }} de 5 na qualidade do serviço e {{ ev.punctuality }} de 5 na pontualidade e no atendimento.
                 </p>
                 @if (ev.canEdit) {
-                  <p data-role="editable">Você pode corrigir até {{ dayMonthLabel(ev.editableUntil) }}.</p>
+                  <p data-role="editable">Você pode corrigir a avaliação até {{ dayMonthLabel(ev.editableUntil) }}.</p>
                 } @else {
                   <p data-role="editable">Prazo de correção encerrado.</p>
                 }
               }
-            </div>
-          }
-          @case ('cancel') {
-            <p data-role="cancel-effect">O profissional deixa de receber o seu pedido. Você pode pedir de novo quando quiser.</p>
-          }
-          @default {
-            <div class="nx-sheet-block cg-stack cg-stack--tight" data-role="evaluate">
-              <app-cg-rating-pair [(quality)]="quality" [(punctuality)]="punctuality" />
-              <app-form-field label="Quer contar mais?" optional controlId="evaluation-comment">
-                <textarea appInput rows="3" maxlength="500" [value]="comment()" (input)="onComment($event)"></textarea>
-              </app-form-field>
-              <p>Sua avaliação ajuda outras famílias. O profissional não vê o seu nome.</p>
-              @if (missing(); as text) {
-                <p class="nx-missing" id="rating-missing" data-role="missing">{{ text }}</p>
+              @if (isOpen(o)) {
+                <button type="button" class="cg-link-btn cg-sheet-link--danger" data-role="cancel" (click)="startCancel()">Cancelar pedido</button>
               }
             </div>
           }
+          @case ('cancel') {
+            <p data-role="cancel-effect">O profissional deixa de receber o seu pedido. Você pode solicitar novamente quando quiser.</p>
+          }
+          @case ('thanks') {
+            <div class="cg-thanks" data-role="thanks">
+              <span class="cg-thanks__mark" aria-hidden="true"><svg appIcon="heart-handshake" size="xl"></svg></span>
+              <h3 class="cg-thanks__title" tabindex="-1">Agradecemos a sua avaliação</h3>
+              @if (o.evaluation; as ev) {
+                <p data-role="thanks-summary">
+                  Você avaliou com {{ ev.technical }} a qualidade do serviço e com {{ ev.punctuality }} a pontualidade e o atendimento.
+                </p>
+                <p class="cg-meta" data-role="thanks-until">Você pode corrigir a avaliação até {{ dayMonthLabel(ev.editableUntil) }}.</p>
+              }
+            </div>
+          }
+          @default {
+            <div class="nx-sheet-block cg-stack" data-role="evaluate">
+              <p data-role="evaluate-what"><strong>O que você pediu:</strong> {{ o.request.need }}</p>
+              <app-cg-rating-pair [(quality)]="quality" [(punctuality)]="punctuality" [showErrors]="tried()" />
+              <app-form-field
+                label="3. Deseja acrescentar um comentário?"
+                optional
+                hint="Não inclua dados de saúde nem nomes de outras pessoas."
+                controlId="evaluation-comment"
+              >
+                <textarea appInput rows="3" [attr.maxlength]="commentMax" [value]="comment()" (input)="onComment($event)"></textarea>
+                <span class="cg-meta cg-count" data-role="comment-count" [attr.aria-live]="comment().length >= commentAnnounceFrom ? 'polite' : 'off'">
+                  {{ comment().length }} de {{ commentMax }} caracteres
+                </span>
+              </app-form-field>
+              <p class="cg-meta" data-role="evaluate-privacy">A sua avaliação ajuda outras famílias. O profissional não vê o seu nome.</p>
+            </div>
+          }
         }
-        @if (failure(); as error) {
-          <app-cg-note variant="error" data-role="failure">{{ error }}</app-cg-note>
-        }
+      }
+      @if (failure(); as error) {
+        <app-cg-note cgSheetStatus variant="error" compact data-role="failure">{{ error }}</app-cg-note>
       }
       @if (selected(); as o) {
         <ng-container cgSheetActions>
@@ -226,31 +268,24 @@ interface Banner {
             @case ('details') {
               @if (group(o) === 'evaluate') {
                 <button type="button" class="btn btn--primary" data-role="evaluate" (click)="startEvaluate(o)">Avaliar</button>
+              } @else if (o.evaluation?.canEdit) {
+                <button type="button" class="btn btn--primary" data-role="correct" (click)="startCorrect(o)">Corrigir minha avaliação</button>
               }
-              @if (o.evaluation?.canEdit) {
-                <button type="button" class="btn" data-role="correct" (click)="startCorrect(o)">Corrigir minha avaliação</button>
-              }
-              @if (isOpen(o)) {
-                <button type="button" class="btn btn--danger-quiet" data-role="cancel" (click)="startCancel()">Cancelar pedido</button>
-              }
-              <button type="button" class="cg-link-btn" data-role="back" (click)="closeSheet()">Voltar</button>
+              <button type="button" class="cg-link-btn" data-role="back" (click)="closeSheet()">Fechar</button>
             }
             @case ('cancel') {
               <button type="button" class="btn btn--danger-quiet" data-role="confirm-cancel" (click)="confirmCancel(o)">Cancelar pedido</button>
-              <button type="button" class="cg-link-btn" data-role="back" (click)="closeSheet()">Voltar</button>
+              <button type="button" class="cg-link-btn" data-role="back" (click)="closeSheet()">Manter pedido</button>
+            }
+            @case ('thanks') {
+              <button type="button" class="btn" data-role="thanks-close" (click)="closeSheet()">Fechar</button>
             }
             @default {
-              <button
-                type="button"
-                class="btn btn--primary"
-                data-role="send-evaluation"
-                [disabled]="missing() !== null"
-                [attr.aria-describedby]="missing() !== null ? 'rating-missing' : null"
-                (click)="submitEvaluation(o)"
-              >
+              <!-- O botão fica sempre habilitado (UX F.5): sem uma das notas, o toque mostra o erro no bloco que falta e leva o foco a ele. -->
+              <button type="button" class="btn btn--primary" data-role="send-evaluation" (click)="submitEvaluation(o)">
                 {{ mode() === 'correct' ? 'Salvar correção' : 'Enviar avaliação' }}
               </button>
-              <button type="button" class="cg-link-btn" data-role="back" (click)="closeSheet()">Voltar</button>
+              <button type="button" class="cg-link-btn" data-role="back" (click)="closeSheet()">Cancelar</button>
             }
           }
         </ng-container>
@@ -304,7 +339,23 @@ export class OrdersPage {
   protected readonly failure = signal<string | null>(null);
   protected readonly banner = signal<Banner | null>(null);
 
-  protected readonly missing = computed(() => ratingPairMissingText(this.quality(), this.punctuality()));
+  /** A pessoa já tocou em enviar: cada pergunta sem nota mostra a sua frase (o erro nunca fica só em aviso rápido). */
+  protected readonly tried = signal(false);
+  /** O agradecimento é de uma correção (o título da folha diz "Avaliação corrigida"). */
+  private readonly corrected = signal(false);
+  protected readonly commentMax = COMMENT_MAX;
+  protected readonly commentAnnounceFrom = COMMENT_ANNOUNCE_FROM;
+
+  /** A frase de apoio da folha de avaliar: quem e quando o serviço foi concluído (AC-R27-45). */
+  protected readonly lead = computed(() => {
+    const o = this.selected();
+    const mode = this.mode();
+    if (!o || (mode !== 'evaluate' && mode !== 'correct')) {
+      return undefined;
+    }
+    const done = o.request.completedAt ? ` Serviço concluído em ${dayMonth(dateOf(o.request.completedAt))}.` : '';
+    return `${o.providerName}.${done}`;
+  });
 
   protected readonly heading = computed(() => {
     const selected = this.selected();
@@ -314,7 +365,9 @@ export class OrdersPage {
       case 'evaluate':
         return 'Avaliar o serviço';
       case 'correct':
-        return 'Corrigir minha avaliação';
+        return 'Corrigir a minha avaliação';
+      case 'thanks':
+        return this.corrected() ? 'Avaliação corrigida' : 'Avaliação enviada';
       default:
         return selected?.providerName ?? 'Pedido';
     }
@@ -356,13 +409,22 @@ export class OrdersPage {
   protected onSheetChange(open: boolean): void {
     this.sheetOpen.set(open);
     if (!open) {
-      this.clearLinkParams();
+      this.afterClose();
     }
   }
 
   protected closeSheet(): void {
     this.sheetOpen.set(false);
+    this.afterClose();
+  }
+
+  /** Depois do agradecimento o pedido mudou de grupo (quem abriu a folha saiu do lugar): o foco vai ao título da página. */
+  private afterClose(): void {
     this.clearLinkParams();
+    if (this.mode() === 'thanks') {
+      this.mode.set('details');
+      this.chrome.focusHeading();
+    }
   }
 
   private clearLinkParams(): void {
@@ -381,6 +443,7 @@ export class OrdersPage {
     this.punctuality.set(null);
     this.comment.set('');
     this.failure.set(null);
+    this.tried.set(false);
   }
 
   // ===== Textos de cada pedido =====
@@ -395,6 +458,10 @@ export class OrdersPage {
 
   protected statusOf(o: OrderView): StatusView {
     return requestStatusView(o.request);
+  }
+
+  protected toneOf(o: OrderView): CgSealTone {
+    return sealToneOf(requestStatusView(o.request));
   }
 
   protected modality(o: OrderView): string {
@@ -451,7 +518,7 @@ export class OrdersPage {
     }
     this.closeSheet();
     this.mode.set('details');
-    const message = 'Pedido cancelado. Você pode pedir de novo quando quiser.';
+    const message = 'Pedido cancelado. Você pode solicitar novamente quando quiser.';
     this.banner.set({ variant: 'soft', text: message });
   }
 
@@ -477,6 +544,14 @@ export class OrdersPage {
   }
 
   protected submitEvaluation(o: OrderView): void {
+    this.tried.set(true);
+    this.failure.set(null);
+    // Sem uma das notas nada é enviado: o erro aparece dentro da pergunta que falta e o foco vai à primeira nota dela (AC-R27-49).
+    const missing = ratingPairMissing(this.quality(), this.punctuality());
+    if (missing.firstId) {
+      this.focusIn(`#${missing.firstId} input`);
+      return;
+    }
     const caregiverId = this.ctx.requireCaregiverId();
     const input = { technical: this.quality(), punctuality: this.punctuality(), comment: this.comment() };
     const correcting = this.mode() === 'correct';
@@ -487,12 +562,18 @@ export class OrdersPage {
       this.failure.set(result.error);
       return;
     }
-    this.closeSheet();
-    this.mode.set('details');
-    const until = dayMonth(result.value.editableUntil);
-    const message = `${correcting ? 'Avaliação corrigida' : 'Avaliação enviada'}. Você pode corrigir até ${until}.`;
-    this.banner.set({ variant: 'ok', text: message });
-    this.chrome.focusHeading();
+    // O agradecimento fica na MESMA folha (o corpo troca e a folha vira leitura): ele substitui a faixa no alto da lista.
+    this.banner.set(null);
+    this.corrected.set(correcting);
+    this.mode.set('thanks');
+    this.focusIn('.cg-thanks__title');
+  }
+
+  private focusIn(selector: string): void {
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>(`dialog[open] ${selector}`)?.focus(),
+      { injector: this.injector },
+    );
   }
 
   /** Dentro da folha aberta, a troca de passo leva o foco ao título (ou ao botão seguro, no cancelamento). */
@@ -501,7 +582,7 @@ export class OrdersPage {
       () => {
         const root = this.host.nativeElement.querySelector('dialog[open]');
         const target = safe
-          ? (root?.querySelector('.cg-sheet__actions button:last-of-type') as HTMLElement | null)
+          ? (root?.querySelector('.cg-sheet__footer button:last-of-type') as HTMLElement | null)
           : (root?.querySelector('.cg-sheet__title') as HTMLElement | null);
         target?.focus();
       },

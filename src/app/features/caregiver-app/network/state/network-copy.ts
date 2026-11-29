@@ -73,7 +73,7 @@ export function requestStatusView(request: Pick<ServiceRequest, 'status' | 'eval
     case 'cancelled_by_user':
       return { label: 'Cancelado por você', icon: 'ban', variant: 'neutral' };
     case 'completed':
-      return { label: 'Concluído: avalie', icon: 'star', variant: 'info' };
+      return { label: 'Concluído: aguardando a sua avaliação', icon: 'star', variant: 'info' };
     default:
       return { label: 'Avaliado', icon: 'check', variant: 'success' };
   }

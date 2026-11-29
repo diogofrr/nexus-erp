@@ -44,7 +44,7 @@ describe('textos da Rede (UX C12 a C15)', () => {
       'O profissional não pôde atender',
       'Cancelado pelo profissional',
       'Cancelado por você',
-      'Concluído: avalie',
+      'Concluído: aguardando a sua avaliação',
       'Avaliado',
     ]);
   });

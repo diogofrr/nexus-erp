@@ -614,7 +614,7 @@ describe('QAC: integridade cruzada com a visão da equipe', () => {
     expect(network.createRequest(ANA, { providerId: 'prv_20', need: 'Cuidadora', modality: 'home' })).toMatchObject({ ok: false });
     ['prv_10', 'prv_16', 'prv_18', 'prv_19', 'prv_99'].forEach((id) => {
       const result = network.createRequest(ANA, { providerId: id, need: 'x', modality: 'at_provider' });
-      expect(result, id).toMatchObject({ ok: false, error: 'Não encontramos este profissional.' });
+      expect(result, id).toMatchObject({ ok: false, error: 'Este profissional não foi encontrado.' });
       expect(network.viewOf(id), id).toBeUndefined();
     });
     expect(db.serviceRequests.count((r) => r.caregiverId === ANA && r.providerId === 'prv_01')).toBe(1);
@@ -697,7 +697,7 @@ describe('QAC: integridade cruzada com a visão da equipe', () => {
   it('mensagem em branco ou só com espaços não grava; HTML, emoji e texto enorme entram como texto', () => {
     const { db } = boot(MARCOS);
     const messages = TestBed.inject(CaregiverMessagesService);
-    expect(messages.send(MARCOS, { subject: '', body: '   \n\t ' })).toEqual({ ok: false, error: 'Escreva a sua mensagem para enviar.' });
+    expect(messages.send(MARCOS, { subject: '', body: '   \n\t ' })).toEqual({ ok: false, error: 'Escreva a sua mensagem antes de enviar.' });
     expect(db.messages.count((m) => m.caregiverId === MARCOS)).toBe(0);
     const html = '<img src=x onerror=alert(1)> <b>negrito</b> \u{1F600}';
     expect(messages.send(MARCOS, { subject: '<i>assunto</i>', body: html }).ok).toBe(true);
@@ -810,7 +810,7 @@ describe('QAC: perfil e entradas', () => {
     const profile = TestBed.inject(ProfileService);
     [0, 24, 12].forEach((h) => expect(() => profile.updateDaily(MARIA, daily(h))).not.toThrow());
     [-1, 25, 8.5, Number.NaN, Number.POSITIVE_INFINITY, 1e9].forEach((h) => {
-      expect(() => profile.updateDaily(MARIA, daily(h)), String(h)).toThrow('As horas por dia devem ser de 0 a 24.');
+      expect(() => profile.updateDaily(MARIA, daily(h)), String(h)).toThrow('Informe um número de horas de 0 a 24.');
     });
     expect(db.caregivers.require(MARIA).dailyCareHours).toBe(12);
   });
@@ -820,8 +820,8 @@ describe('QAC: perfil e entradas', () => {
     const profile = TestBed.inject(ProfileService);
     const ok = { fullName: 'Ana Paula Ferraz', birthDate: '1981-03-10', phone: '(34) 90000-0123', email: 'ana@exemplo.com.br', city: 'Uberlândia' };
     expect(profile.updateYou(ANA, { ...ok, birthDate: '2008-11-04' })).toBe(true); // exatamente 18 anos hoje passa
-    expect(() => profile.updateYou(ANA, { ...ok, birthDate: '2008-11-05' })).toThrow('Você precisa ter 18 anos ou mais.');
-    expect(() => profile.updateYou(ANA, { ...ok, phone: '123' })).toThrow('O telefone deve ter o formato (34) 90000-0000.');
+    expect(() => profile.updateYou(ANA, { ...ok, birthDate: '2008-11-05' })).toThrow('Para criar a conta, é necessário ter 18 anos ou mais.');
+    expect(() => profile.updateYou(ANA, { ...ok, phone: '123' })).toThrow('Informe o telefone com o DDD, por exemplo (34) 90000-0000.');
     expect(() => profile.updateYou(ANA, { ...ok, email: 'a@b' })).toThrow('Use um e-mail que termine em @exemplo.com.br.');
     expect(() => profile.updateYou(ANA, { ...ok, fullName: 'A' })).toThrow('Informe o nome completo.');
     expect(() => profile.updateYou(ANA, { ...ok, city: '   ' })).toThrow('Informe a cidade.');
@@ -831,7 +831,7 @@ describe('QAC: perfil e entradas', () => {
   it('perfil: data de nascimento da pessoa idosa no futuro é recusada', () => {
     boot(ANA);
     const profile = TestBed.inject(ProfileService);
-    expect(() => profile.updateElder(ANA, { fullName: 'Dona Alice', birthDate: '2030-01-01', relationship: 'daughter', dependency: 'partial' })).toThrow('A data de nascimento dela não pode ser no futuro.');
+    expect(() => profile.updateElder(ANA, { fullName: 'Dona Alice', birthDate: '2030-01-01', relationship: 'daughter', dependency: 'partial' })).toThrow('Esta data ainda não chegou. Confira o ano de nascimento.');
   });
 
   // QAC-005: em "Seu dia a dia" o canal WhatsApp é aceito sem a autorização de contato por WhatsApp; no cadastro
@@ -1054,7 +1054,7 @@ describe('QAC: limites das entradas de texto e de data', () => {
     const elderId = db.elders.find((e) => e.caregiverId === ANA)!.id;
     let accepted = 0;
     try {
-      TestBed.inject(AgendaService).add(elderId, { title: huge, kind: 'appointment', date: '2026-11-10', time: '10:00', place: '', reminder: true });
+      TestBed.inject(AgendaService).add(elderId, { title: huge, kind: 'appointment', when: '2026-11-10T10:00', place: '', reminder: true });
       accepted += 1;
     } catch { /* recusar vale */ }
     try {

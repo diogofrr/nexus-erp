@@ -104,13 +104,13 @@ export class CaregiverRegistrationService {
       throw new CaregiverError(INVALID_DATE_TEXT);
     }
     if (input.birthDate > this.clock.today() || input.elder.birthDate > this.clock.today()) {
-      throw new CaregiverError('A data de nascimento não pode ser no futuro.');
+      throw new CaregiverError('Esta data ainda não chegou. Confira o ano de nascimento.');
     }
     if ([input.fullName, input.city, input.elder.fullName].some((text) => isTooLong(text, NAME_MAX_CHARS))) {
       throw new CaregiverError(tooLongText(NAME_MAX_CHARS));
     }
     if (this.findByCpf(input.cpf)) {
-      throw new CaregiverError('Já existe um cuidador com este CPF fictício.');
+      throw new CaregiverError('Já existe uma conta com este CPF fictício. Gere outro.');
     }
     const identity = this.nextIdentity();
     const today = this.clock.today();

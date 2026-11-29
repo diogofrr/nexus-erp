@@ -106,7 +106,7 @@ describe('Área plan (Meu plano)', () => {
 
     it('cada plano tem a sua cor, o seu nome e os seus 4 destaques', async () => {
       const expected = [
-        ['cg_0003', 'livre', 'Plano Livre', ['Organização básica da rotina: agenda, lembretes e remédios', 'Conteúdos abertos', 'Rede credenciada: consultar, comparar e pedir serviço', 'Capacitações avulsas, com o valor de cada uma']],
+        ['cg_0003', 'livre', 'Plano Livre', ['Organização básica da rotina: agenda, lembretes e remédios', 'Conteúdos abertos', 'Capacitações avulsas, com o valor de cada uma']],
         ['cg_0002', 'essencial', 'Plano Essencial', ['Organização ampliada da rotina', 'Cartão Nexus, com descontos nos parceiros', 'Conteúdos abertos e exclusivos', 'Rede credenciada, com condições especiais']],
         ['cg_0027', 'sustenta', 'Plano Sustenta', ['Atendimento psicológico individual: 2 sessões por mês', 'Terapia em grupo: 2 encontros por mês', 'Rede credenciada, com benefícios diferenciados', 'Acompanhamento próximo da organização da rotina']],
       ] as const;
@@ -141,7 +141,6 @@ describe('Área plan (Meu plano)', () => {
       expect(Array.from(openSheet(joao)?.querySelectorAll('[data-role="all-benefits"] li') ?? []).map((li) => norm(li.textContent))).toEqual([
         'Organização básica da rotina: agenda, lembretes e remédios',
         'Conteúdos abertos',
-        'Rede credenciada: consultar, comparar e pedir serviço',
         'Capacitações avulsas, com o valor de cada uma',
       ]);
       // A Nexus não tem roda de conversa: nenhum plano a lista.
@@ -180,7 +179,8 @@ describe('Área plan (Meu plano)', () => {
         ['2 sessões por mês', '2 encontros por mês', 'Todas as do mês'],
       ]);
       expect(plans.every((p) => p.more === '')).toBe(true);
-      expect(plans[0]?.items).toEqual(['Organização básica da rotina: agenda, lembretes e remédios', 'Conteúdos abertos', 'Rede credenciada: consultar, comparar e pedir serviço']);
+      // AC-R27-128: a coluna do Livre não cita a Rede; as dos outros três planos continuam citando.
+      expect(plans[0]?.items).toEqual(['Organização básica da rotina: agenda, lembretes e remédios', 'Conteúdos abertos']);
       expect(plans[1]?.items).toEqual(['Organização ampliada da rotina', 'Cartão Nexus, com descontos nos parceiros', 'Conteúdos abertos e exclusivos']);
       expect(plans[2]?.items).toEqual(['Maior suporte à organização da rotina', 'Cartão Nexus, com descontos nos parceiros', 'Conteúdos abertos e exclusivos']);
       expect(plans[3]?.items).toEqual(['Rede credenciada, com benefícios diferenciados', 'Acompanhamento próximo da organização da rotina', 'Cartão Nexus, com descontos nos parceiros']);
@@ -245,7 +245,10 @@ describe('Área plan (Meu plano)', () => {
       expect(openSheet(app)?.querySelector('.cg-emergency')).toBeNull();
       expect(norm(confirmButton(app)?.textContent)).toBe('Mudar para o Cuida');
       await click(app, confirmButton(app));
-      expect(sheetText(app)).toContain('Marque que você leu o aviso para continuar.');
+      // O erro de campo fica logo abaixo da caixa, no mesmo bloco dos outros erros (ícone e texto).
+      const acceptError = openSheet(app)?.querySelector('[data-role="accept-error"] .field__error');
+      expect(norm(acceptError?.textContent)).toBe('Erro: Marque a caixa para confirmar que você leu o aviso.');
+      expect(acceptError?.querySelector('svg.icon')).not.toBeNull();
       expect(subOf(app, 'cg_0003').planId).toBe('livre');
       expect(app.db.caregivers.require('cg_0003').emergencyNoticeAcceptedAt).toBeUndefined();
     });
@@ -329,10 +332,16 @@ describe('Área plan (Meu plano)', () => {
         'O cancelamento fica agendado para 06/11/2026. Até lá tudo continua. Nessa data o cartão deixa de valer e o plano vira Livre.',
       );
       expect(norm(confirmButton(app)?.textContent)).toBe('Agendar cancelamento');
-      // Perigo suave (UX A.2.7): nunca o vermelho cheio do ato irreversível, e o "Voltar" fica por último.
+      // AC-R27-133: antes de confirmar, a folha diz que a pessoa deixa de ter acesso à Rede e o que acontece com os pedidos sem resposta.
+      expect(paragraphs(openSheet(app)?.querySelector('[data-role="effect"]'))).toContain(
+        'Nessa data você deixa de ter acesso à Rede. Os pedidos de serviço ainda sem resposta são cancelados. Os que o profissional já aceitou continuam combinados com ele.',
+      );
+      // Perigo suave (UX A.2.7): nunca o vermelho cheio; a ação segura fica por último, leva o nome do objeto e recebe o foco.
       expect(confirmButton(app)?.classList.contains('btn--danger-quiet')).toBe(true);
       expect(confirmButton(app)?.classList.contains('btn--primary')).toBe(false);
-      expect(Array.from(openSheet(app)?.querySelectorAll('.cg-sheet__actions button') ?? []).map((b) => norm(b.textContent))).toEqual(['Agendar cancelamento', 'Voltar']);
+      expect(Array.from(openSheet(app)?.querySelectorAll('.cg-sheet__footer button') ?? []).map((b) => norm(b.textContent))).toEqual(['Agendar cancelamento', 'Manter meu plano']);
+      expect(norm(document.activeElement?.textContent)).toBe('Manter meu plano');
+      expect(openSheet(app)?.classList.contains('cg-sheet--danger')).toBe(true);
       await click(app, confirmButton(app));
       const sub = app.db.subscriptions.require(subOf(app, 'cg_0001').id);
       expect(sub).toMatchObject({ status: 'cancel_scheduled', scheduledPlanId: 'livre', scheduledChangeAt: '2026-11-06' });
@@ -426,7 +435,9 @@ describe('Área plan (Meu plano)', () => {
       await choose(app, 'sustenta');
       await click(app, confirmButton(app));
       expect(openSheet(app)).not.toBeNull();
-      expect(sheetText(app)).toContain('Não foi possível mudar o plano. Nada foi alterado. Tente de novo; se continuar, fale com a gente.');
+      const failure = openSheet(app)?.querySelector('.cg-sheet__status [data-role="failure"]');
+      expect(norm(failure?.textContent)).toBe('Não foi possível alterar o plano. Nada foi modificado. Tente novamente. Se o problema continuar, fale conosco.');
+      expect(failure?.getAttribute('role')).toBe('alert');
       expect(subOf(app, 'cg_0001').planId).toBe('cuida');
     });
 

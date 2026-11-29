@@ -89,23 +89,23 @@ describe('ProfileService: regras do Meu perfil (QAC-001, 005, 006, 015)', () => 
   describe('datas que existem e textos de tamanho de nome (QAC-015)', () => {
     it('o nascimento de quem cuida precisa existir, não pode ser no futuro e vem com a frase certa', () => {
       const { profile } = setup();
-      expect(() => profile.updateYou(ANA, { ...you, birthDate: '1981-02-30' })).toThrow('Escolha uma data que exista.');
-      expect(() => profile.updateYou(ANA, { ...you, birthDate: '2030-01-01' })).toThrow('A data de nascimento não pode ser no futuro.');
+      expect(() => profile.updateYou(ANA, { ...you, birthDate: '1981-02-30' })).toThrow('Esta data não existe. Confira o dia e o mês.');
+      expect(() => profile.updateYou(ANA, { ...you, birthDate: '2030-01-01' })).toThrow('Esta data ainda não chegou. Confira o ano de nascimento.');
     });
 
     it('o nascimento da pessoa idosa precisa existir, e 29/02 vale só em ano bissexto', () => {
       const { profile } = setup();
-      expect(() => profile.updateElder(ANA, { ...elderFields, birthDate: '2026-02-30' })).toThrow('Escolha uma data que exista.');
-      expect(() => profile.updateElder(ANA, { ...elderFields, birthDate: '2025-02-29' })).toThrow('Escolha uma data que exista.');
+      expect(() => profile.updateElder(ANA, { ...elderFields, birthDate: '2026-02-30' })).toThrow('Esta data não existe. Confira o dia e o mês.');
+      expect(() => profile.updateElder(ANA, { ...elderFields, birthDate: '2025-02-29' })).toThrow('Esta data não existe. Confira o dia e o mês.');
       expect(profile.updateElder(ANA, { ...elderFields, birthDate: '1940-02-29' })).toBe(true);
     });
 
     it('nome e cidade passam de 120 caracteres: recusa com a frase do limite', () => {
       const { profile, db } = setup();
       const before = db.caregivers.require(ANA).fullName;
-      expect(() => profile.updateYou(ANA, { ...you, fullName: 'A'.repeat(121) })).toThrow('Escreva até 120 caracteres.');
-      expect(() => profile.updateYou(ANA, { ...you, city: 'C'.repeat(121) })).toThrow('Escreva até 120 caracteres.');
-      expect(() => profile.updateElder(ANA, { ...elderFields, fullName: 'B'.repeat(121) })).toThrow('Escreva até 120 caracteres.');
+      expect(() => profile.updateYou(ANA, { ...you, fullName: 'A'.repeat(121) })).toThrow('O texto passou do limite. Escreva até 120 caracteres.');
+      expect(() => profile.updateYou(ANA, { ...you, city: 'C'.repeat(121) })).toThrow('O texto passou do limite. Escreva até 120 caracteres.');
+      expect(() => profile.updateElder(ANA, { ...elderFields, fullName: 'B'.repeat(121) })).toThrow('O texto passou do limite. Escreva até 120 caracteres.');
       expect(db.caregivers.require(ANA).fullName).toBe(before);
       expect(profile.updateYou(ANA, { ...you, fullName: 'A'.repeat(120) })).toBe(true);
     });

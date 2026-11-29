@@ -443,7 +443,7 @@ describe('Área care (Cuidar de mim e Conversar com um psicólogo)', () => {
       await click(q('[data-role="cancel"]'));
       expect(isOpen('Cancelar a conversa?')).toBe(true);
       expect(text(q('[data-role="cancel-effect"]'))).toBe('Cancelar libera o horário. Não há custo.');
-      const actions = Array.from(sheet('Cancelar a conversa?').querySelectorAll('.cg-sheet__actions button')).map(text);
+      const actions = Array.from(sheet('Cancelar a conversa?').querySelectorAll('.cg-sheet__footer button')).map(text);
       expect(actions).toEqual(['Remarcar em vez de cancelar', 'Cancelar a conversa', 'Voltar']);
       expect(text(document.activeElement)).toBe('Voltar');
       await click(q('[data-role="confirm-cancel"]'));

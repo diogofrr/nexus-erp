@@ -95,7 +95,7 @@ describe('encontros vistos pelo cuidador (docs/20; RN-GRP-03, 09, 13, 17)', () =
   it('entra com o aceite do sigilo, gravado com data e hora, e grava se é incluída ou avulsa', () => {
     expect(service.enroll('cg_0027', 'act_0008', { contractAccepted: false })).toEqual({
       ok: false,
-      error: 'Marque que você leu o contrato de sigilo para entrar.',
+      error: 'Marque a caixa para confirmar que você leu o contrato de sigilo.',
     });
     const ok = service.enroll('cg_0027', 'act_0009', { contractAccepted: true, acceptedAt: '2026-11-04T09:42:00-03:00' });
     expect(ok).toMatchObject({ ok: true, waitlisted: false, position: null });
@@ -119,7 +119,7 @@ describe('encontros vistos pelo cuidador (docs/20; RN-GRP-03, 09, 13, 17)', () =
       paid: true,
       priceCents: 9500,
     });
-    expect(service.enroll('cg_0027', 'act_0009', { contractAccepted: true })).toEqual({ ok: false, error: 'Você já está neste encontro.' });
+    expect(service.enroll('cg_0027', 'act_0009', { contractAccepted: true })).toEqual({ ok: false, error: 'Você já participa deste encontro.' });
   });
 
   it('lotado, entra na lista de espera na próxima posição; o grupo continua lotado', () => {
@@ -138,7 +138,7 @@ describe('encontros vistos pelo cuidador (docs/20; RN-GRP-03, 09, 13, 17)', () =
       ok: false,
       error: 'Este encontro já começou. As inscrições estão encerradas.',
     });
-    expect(service.enroll('cg_0002', 'act_0005', { contractAccepted: true })).toEqual({ ok: false, error: 'Não encontramos este encontro.' });
+    expect(service.enroll('cg_0002', 'act_0005', { contractAccepted: true })).toEqual({ ok: false, error: 'Este encontro não foi encontrado.' });
   });
 
   it('ao sair, a vaga volta e o primeiro da fila é promovido (RN-GRP-13)', () => {
@@ -152,9 +152,9 @@ describe('encontros vistos pelo cuidador (docs/20; RN-GRP-03, 09, 13, 17)', () =
 
   it('só o dono sai da inscrição, e só uma que está ativa', () => {
     const mine = db.activityEnrollments.find((e) => e.activityId === 'act_0001' && e.caregiverId === 'cg_0001');
-    expect(service.leave('cg_0002', mine?.id ?? '')).toEqual({ ok: false, error: 'Não encontramos esta inscrição.' });
+    expect(service.leave('cg_0002', mine?.id ?? '')).toEqual({ ok: false, error: 'Esta inscrição não foi encontrada.' });
     expect(service.leave('cg_0001', mine?.id ?? '').ok).toBe(true);
-    expect(service.leave('cg_0001', mine?.id ?? '')).toEqual({ ok: false, error: 'Você já não está neste encontro.' });
+    expect(service.leave('cg_0001', mine?.id ?? '')).toEqual({ ok: false, error: 'Você não participa mais deste encontro.' });
   });
 
   it('nenhuma frase de resposta fala de pontuação, faixa, alerta ou risco (RN-PLN-19)', () => {

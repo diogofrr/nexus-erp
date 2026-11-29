@@ -4,6 +4,7 @@ import { configureCoreTest } from '../../../core/testing/test-helpers';
 import {
   CG_CALENDAR_KIND_LABELS,
   CG_CALENDAR_KINDS,
+  calendarKindIcon,
   CgCalendarComponent,
   CgCalendarEvent,
   calendarDayLabel,
@@ -209,9 +210,36 @@ describe('Calendário do kit do cuidador (app-cg-calendar)', () => {
         ],
       });
       const legend = root(f).querySelector('.cg-cal__legend');
-      expect(legend?.getAttribute('aria-label')).toBe('Tipos de compromisso');
+      expect(legend?.getAttribute('aria-label')).toBe('Compromissos deste mês');
       expect(all(f, '.cg-cal__legend li').map(text)).toEqual(['Consulta ou compromisso', 'Farmácia', 'Para você']);
       expect(all(f, '.cg-cal__legend .cg-cal__mark').map((m) => m.getAttribute('data-kind'))).toEqual(['appointment', 'pharmacy', 'you']);
+      // AC-R27-148: a legenda traz o ÍCONE e o nome (o ícone é decorativo: o nome está escrito ao lado).
+      expect(all(f, '.cg-cal__legend .cg-cal__mark use').map((u) => u.getAttribute('href'))).toEqual([
+        'icons/sprite.svg#i-calendar-check',
+        'icons/sprite.svg#i-pill-bottle',
+        'icons/sprite.svg#i-heart',
+      ]);
+      expect(all(f, '.cg-cal__legend .cg-cal__mark').every((m) => m.getAttribute('aria-hidden') === 'true')).toBe(true);
+    });
+
+    it('AC-R27-148 e 149: a marca do dia é o ícone do compromisso (11 ícones diferentes e o de "Para você") e o nome vai no rótulo do dia', () => {
+      const icons = CG_CALENDAR_KINDS.map((kind) => calendarKindIcon(kind));
+      expect(icons).toHaveLength(12);
+      expect(new Set(icons).size).toBe(12);
+      const f = mount({
+        events: [
+          { date: '2026-11-06', kind: 'physiotherapy' },
+          { date: '2026-11-06', kind: 'therapy' },
+          { date: '2026-11-06', kind: 'appointment' },
+        ],
+      });
+      const cell = day(f, '2026-11-06');
+      expect(Array.from(cell.querySelectorAll('svg.cg-cal__mark use')).map((u) => u.getAttribute('href'))).toEqual([
+        'icons/sprite.svg#i-accessibility',
+        'icons/sprite.svg#i-heart-handshake',
+        'icons/sprite.svg#i-calendar-check',
+      ]);
+      expect(cell.getAttribute('aria-label')).toContain('3 compromissos: Consulta ou compromisso, Terapia e Fisioterapia');
     });
 
     it('compromisso de um mês longe não faz legenda neste mês', async () => {

@@ -54,10 +54,22 @@ function isFlaggedInvalid(element: Element): boolean {
     role: 'alert',
     '[attr.aria-live]': "announce() ? null : 'off'",
     tabindex: '-1',
-    '[hidden]': 'visibleItems().length === 0 || (short() && visibleItems().length === 1)',
+    '[hidden]': 'hiddenNow()',
   },
   template: `
-    @if (visibleItems().length > 0 && !(short() && visibleItems().length === 1)) {
+    @if (!hiddenNow() && action()) {
+      <svg appIcon="circle-alert" size="lg"></svg>
+      <div class="error-summary__body">
+        <h2 class="error-summary__title">{{ title() }}</h2>
+        <ul class="error-summary__list">
+          @for (item of visibleItems(); track item.controlId) {
+            <li>
+              <a [attr.href]="'#' + item.controlId" (click)="goTo($event, item)">{{ item.message }}</a>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (!hiddenNow()) {
       <h2><svg appIcon="circle-alert"></svg>{{ title() }}</h2>
       @if (short()) {
         <p class="error-summary__short">Eles estão marcados abaixo, junto de cada campo.</p>
@@ -86,6 +98,13 @@ export class ErrorSummaryComponent {
    * lista que já está junto dos campos; com um ponto só a caixa nem aparece e o foco vai direto ao campo.
    */
   readonly short = input(false, { transform: booleanAttribute });
+  /**
+   * Aplicativo do cuidador (docs/22-rodada-ux.md, F.3, AC-R27-160): o verbo do botão do formulário ("salvar", "enviar",
+   * "continuar"). Com ele, o resumo só existe com DOIS erros ou mais, o título vira "Confira 2 campos antes de salvar", a
+   * lista traz a mesma frase de cada campo com link, e o foco vai SEMPRE ao primeiro campo com problema (o resumo é
+   * anunciado por ser `role="alert"`, sem roubar o foco). Sem ele, vale o padrão da equipe.
+   */
+  readonly action = input<string>();
 
   /** Ids dos itens já corrigidos pela pessoa (o campo deixou de estar inválido). */
   private readonly resolved = signal<ReadonlySet<string>>(new Set());
@@ -96,8 +115,18 @@ export class ErrorSummaryComponent {
 
   protected readonly visibleItems = computed(() => this.items().filter((item) => !this.resolved().has(item.controlId)));
 
+  /** Sem erro não há caixa; a versão curta e a do cuidador (`action`) também não aparecem com um erro só. */
+  protected readonly hiddenNow = computed(() => {
+    const n = this.visibleItems().length;
+    return n === 0 || ((this.short() || !!this.action()) && n === 1);
+  });
+
   protected readonly title = computed(() => {
     const n = this.visibleItems().length;
+    const action = this.action();
+    if (action) {
+      return `Confira ${n} campos antes de ${action}`;
+    }
     return `Há ${n} ${n === 1 ? 'ponto' : 'pontos'} para corrigir`;
   });
 
@@ -105,6 +134,15 @@ export class ErrorSummaryComponent {
     let previous = 0;
     effect(() => {
       const count = this.items().length;
+      if (this.action()) {
+        // Cuidador: a cada envio com erro o foco vai ao primeiro campo com problema, com um erro ou com vários. Quando a
+        // lista muda porque a pessoa está DIGITANDO (o campo corrigido sai da lista), o foco fica onde ela está.
+        if (count > 0 && this.autoFocus() && !this.isTyping()) {
+          afterNextRender(() => this.focusField(this.items()[0]), { injector: this.injector });
+        }
+        previous = count;
+        return;
+      }
       if (count > 0 && previous === 0 && this.autoFocus()) {
         afterNextRender(() => this.focus(), { injector: this.injector });
       }
@@ -150,8 +188,21 @@ export class ErrorSummaryComponent {
     }
   }
 
+  /** O foco está em um campo de texto, de data ou de escolha em lista (a pessoa está preenchendo o formulário)? */
+  private isTyping(): boolean {
+    const active = this.doc.activeElement;
+    return (
+      !!active &&
+      active.matches('textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])')
+    );
+  }
+
   /** Leva o foco ao resumo (chame de novo a cada tentativa de envio com os mesmos erros). */
   focus(): void {
+    if (this.action()) {
+      this.focusField(this.items()[0]);
+      return;
+    }
     this.host.nativeElement.focus();
   }
 

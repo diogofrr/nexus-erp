@@ -127,5 +127,5 @@ export const ERASURE_KEPT_TEXT =
 export const ERASURE_DEADLINE = 'A equipe responde em até 15 dias.';
 export const ERASURE_CONTINUE_TEXT = 'Você continua usando o app até a equipe concluir.';
 
-export const REQUEST_ERROR = 'Não foi possível registrar o pedido. Tente de novo; se continuar, fale com a gente.';
+export const REQUEST_ERROR = 'Não foi possível registrar o pedido. Tente novamente. Se o problema continuar, fale conosco.';
 export const SHARING_NOTE = 'Nada mais é compartilhado. O texto da Família é copiado por você: a Nexus não envia.';

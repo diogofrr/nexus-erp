@@ -16,7 +16,8 @@ import { firstLateKey, freezeDoseOrder } from '../../state/dose-order';
 import { ContactDialogService } from '../../state/contact-dialog.service';
 import { NEXUS_PHONE } from '../../state/nexus-contact';
 import { OnlineStatusService } from '../../state/online-status.service';
-import { StorageStatusService, doseNotSavedText } from '../../state/storage-status.service';
+import { failureText } from '../../state/copy-feedback';
+import { StorageStatusService, doseNotSavedText, doseRecordedText, doseUndoneText } from '../../state/storage-status.service';
 import { CgCardComponent } from '../../ui/cg-card.component';
 import { CgDoseComponent } from '../../ui/cg-dose.component';
 import { CgEmptyComponent } from '../../ui/cg-empty.component';
@@ -180,14 +181,22 @@ import { GuideProgressService } from '../../guide/state/guide-progress.service';
             </app-cg-empty>
           } @else {
             @if (view.next(); as next) {
-              <app-cg-card title="Próximo compromisso" icon="calendar" [link]="next.link" [linkQuery]="next.query" data-role="next">
+              <app-cg-card
+                title="Próximo compromisso"
+                [icon]="next.icon"
+                [class]="next.accent ? 'cg-sec--' + next.accent : ''"
+                [link]="next.link"
+                [linkQuery]="next.query"
+                [attr.data-kind]="next.kind"
+                data-role="next"
+              >
                 <span class="today-when">
                   <span class="today-when__time">
                     <span class="today-when__day">{{ next.day }}&ngsp;</span>
                     <span class="cg-bignum">{{ next.time }}&ngsp;</span>
                   </span>
                   <span class="today-when__what">
-                    <span>{{ next.title }}</span>
+                    <span>@if (next.kindPrefix; as prefix) {<span class="sr-only">{{ prefix }}</span>}{{ next.title }}</span>
                     @if (next.eventType; as type) {
                       <app-cg-event-badge [type]="type" size="sm" />
                     }
@@ -206,7 +215,7 @@ import { GuideProgressService } from '../../guide/state/guide-progress.service';
 
             <app-cg-section title="Remédios de hoje" accent="rotina" data-role="meds">
               @if (view.progress().total > 0) {
-                <app-cg-progress-ring cgSectionEnd [value]="view.progress().given" [max]="view.progress().total" size="md" label="dados" />
+                <app-cg-progress-ring cgSectionEnd [value]="view.progress().given" [max]="view.progress().total" size="md" label="administrados" />
               }
               @if (view.slots().length > 0) {
                 <ul class="cg-plain-list cg-enter">
@@ -216,7 +225,7 @@ import { GuideProgressService } from '../../guide/state/guide-progress.service';
                         [slot]="slot"
                         [size]="ctx.doseSize()"
                         [quietLate]="slot.key !== lateKey()"
-                        (dei)="dei($event)"
+                        (given)="give($event)"
                         (undo)="undo($event)"
                       />
                     </li>
@@ -231,7 +240,7 @@ import { GuideProgressService } from '../../guide/state/guide-progress.service';
                   <a cgNoteActions class="cg-link-btn" routerLink="/cuidador/rotina/remedios" [queryParams]="{ novo: 1 }">Cadastrar um remédio</a>
                 </app-cg-note>
               } @else {
-                <app-cg-note variant="soft" icon="pill">Hoje não há remédios para dar.</app-cg-note>
+                <app-cg-note variant="soft" icon="pill">Não há remédios previstos para hoje.</app-cg-note>
               }
             </app-cg-section>
           }
@@ -275,7 +284,7 @@ import { GuideProgressService } from '../../guide/state/guide-progress.service';
 
           @if (view.rate(); as rate) {
             <app-cg-section title="Para você" accent="rede" data-role="for-you">
-              <app-cg-card [headingLevel]="3" icon="star" [title]="'Como foi o atendimento de ' + rate.providerName + '?'">
+              <app-cg-card [headingLevel]="3" icon="star" [title]="'Avalie o atendimento de ' + rate.providerName">
                 <a cgCardFooter class="btn" routerLink="/cuidador/rede/pedidos" [queryParams]="{ avaliar: rate.requestId }">Avaliar</a>
               </app-cg-card>
             </app-cg-section>
@@ -357,29 +366,33 @@ export class TodayPage {
     return mood === 1 || mood === 2;
   }
 
-  protected dei(slot: DoseSlot): void {
+  /** A caixa "Administrado" foi marcada: grava com a hora de agora e avisa, com "Desfazer" (AC-R27-12 e 22). */
+  protected give(slot: DoseSlot): void {
     try {
       const check = this.doses.mark(slot.medicationId, slot.date, slot.time);
-      // QAC-010: se o navegador não guardou, o aviso não diz só "anotado".
+      // QAC-010: se o navegador não guardou, o aviso não diz só "registrado".
       const notSaved = this.storage.failing();
+      const time = timeOf(check.givenAt);
       this.toasts.show({
-        message: notSaved ? doseNotSavedText(timeOf(check.givenAt)) : `Anotado às ${timeOf(check.givenAt)}.`,
+        message: notSaved ? doseNotSavedText(time) : doseRecordedText(time, slot.medicationName),
         ...(notSaved ? { tone: 'attention' as const } : {}),
         durationMs: 8000,
         action: { label: 'Desfazer', run: () => this.undo(slot) },
       });
     } catch (error) {
+      // Não há botão por perto: o erro de ação vai no aviso rápido, em tom próprio, por 8 s (AC-R27-162). A caixa volta a ficar vazia.
       this.toasts.show({
-        message: error instanceof DoseCheckError ? error.message : 'Não foi possível salvar. Tente de novo; se continuar, fale com a gente.',
-        tone: 'attention',
+        message: error instanceof DoseCheckError ? error.message : failureText('registrar'),
+        tone: 'danger',
         durationMs: 8000,
       });
     }
   }
 
-  /** "Desfazer" é reversível: sem confirmação (AC-CG-47). */
+  /** Desmarcar a caixa (ou "Desfazer" no aviso rápido) apaga a tomada: é reversível, sem confirmação (AC-R27-13). */
   protected undo(slot: DoseSlot): void {
     this.doses.unmark(slot.medicationId, slot.date, slot.time);
+    this.toasts.show({ message: doseUndoneText(slot.medicationName, slot.time), durationMs: 8000 });
   }
 
   protected chooseMood(mood: MoodValue): void {

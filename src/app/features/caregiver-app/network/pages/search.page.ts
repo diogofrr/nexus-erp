@@ -14,39 +14,22 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ProviderCategory } from '../../../../core/models';
 import { CaregiverNetworkService, ProviderPublicView } from '../../../../core/network/caregiver-network.service';
-import { BadgeComponent } from '../../../../shared/ui/display/badge.component';
 import { EmptyStateComponent } from '../../../../shared/ui/display/empty-state.component';
-import { IconComponent, IconName } from '../../../../shared/ui/display/icon.component';
+import { IconComponent } from '../../../../shared/ui/display/icon.component';
 import { FormFieldComponent } from '../../../../shared/ui/forms/form-field.component';
 import { NxInputDirective } from '../../../../shared/ui/forms/input.directive';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
 import { ContactDialogService } from '../../state/contact-dialog.service';
-import { CgAccent } from '../../ui/cg-accent';
+import { ServiceKindView, categoryView } from '../../state/service-kind';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgIconBadgeComponent } from '../../ui/cg-icon-badge.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
+import { CgSealComponent } from '../../ui/cg-seal.component';
 import { CgSheetComponent } from '../../ui/cg-sheet.component';
 import { ProviderAvatarComponent } from '../ui/provider-avatar.component';
 import { StarsComponent } from '../ui/stars.component';
 import { CATEGORIES, categoryLabel, parseCategory, ratingShort, ratingText } from '../state/network-copy';
 import { hasNetworkConditions } from '../../state/plan-access';
-
-/**
- * O ícone e a tinta de cada necessidade (docs/17-vida-v1.md): saúde na sálvia, cuidado em casa na areia, mente e
- * alimentação no azul-céu, direito e serviços especiais no azul profundo. A cor agrupa, o nome escrito diz qual é.
- */
-const CATEGORY_STYLE: Readonly<Record<ProviderCategory, { icon: IconName; accent: CgAccent }>> = {
-  physiotherapy: { icon: 'accessibility', accent: 'rotina' },
-  professional_caregiver: { icon: 'hand-heart', accent: 'cuidar' },
-  home_care: { icon: 'house-heart', accent: 'cuidar' },
-  nursing: { icon: 'syringe', accent: 'rotina' },
-  pharmacy: { icon: 'pill', accent: 'rotina' },
-  clinic: { icon: 'stethoscope', accent: 'rotina' },
-  psychology: { icon: 'brain', accent: 'hoje' },
-  nutrition: { icon: 'apple', accent: 'hoje' },
-  legal: { icon: 'scale', accent: 'rede' },
-  specialized_service: { icon: 'sparkles', accent: 'rede' },
-};
 
 /** No máximo 3 profissionais lado a lado (UX C13). */
 const MAX_COMPARE = 3;
@@ -65,7 +48,9 @@ interface CompareRow {
  * enquanto" com **Falar com a gente** (RN-REDE-10). A ordem é "com o selo de bem avaliado primeiro, depois ordem alfabética" (S-08): o selo
  * nunca tira ninguém da lista e nenhum texto diz "recomendado" (RN-REDE-19, RN-ATD-13). A nota só aparece com 5 avaliações ou
  * mais. NUNCA aparecem suspenso, descredenciado ou candidato, nem faixa de monitoramento, "risco de saída", taxa de recusa ou
- * comissão (RN-REDE-18 e 30): o núcleo só entrega a ficha pública. "Só quem atende em casa" filtra; "Comparar" põe 2 ou 3 lado a
+ * comissão (RN-REDE-18 e 30): o núcleo só entrega a ficha pública. O selo dourado "Profissional bem avaliado" (ou "Parceiro
+ * bem avaliado", para empresa) vem pronto do núcleo e aparece no cartão do resultado e, na comparação, junto do nome
+ * (docs/22-rodada-ux.md, seção E). O ícone e a tinta de cada necessidade vêm do mapa único (`state/service-kind.ts`). "Só quem atende em casa" filtra; "Comparar" põe 2 ou 3 lado a
  * lado numa tabela curta (nota, atende em casa, condições) que só mostra o que MUDA entre eles; o que é igual vem numa linha
  * "Igual nas duas opções". No Livre a linha de condições NÃO existe (docs/20, regra de exibição 1: nada de "a partir do plano").
  * Escolher uma necessidade leva a tela até os resultados (CXC-011).
@@ -74,7 +59,6 @@ interface CompareRow {
   selector: 'app-cg-search-page',
   imports: [
     RouterLink,
-    BadgeComponent,
     EmptyStateComponent,
     IconComponent,
     FormFieldComponent,
@@ -82,6 +66,7 @@ interface CompareRow {
     CgHeroComponent,
     CgIconBadgeComponent,
     CgNoteComponent,
+    CgSealComponent,
     CgSheetComponent,
     ProviderAvatarComponent,
     StarsComponent,
@@ -174,8 +159,8 @@ interface CompareRow {
           @if (results().length === 0) {
             @if (category(); as current) {
               @if (categoryTotal() === 0) {
-                <app-empty-state [title]="'Nenhuma opção em ' + label(current) + ' por enquanto'" text="Estamos ampliando a rede. A equipe pode ajudar a procurar." data-role="empty">
-                  <button type="button" class="btn" (click)="talk()">Falar com a gente</button>
+                <app-empty-state [title]="'Nenhuma opção em ' + label(current) + ' por enquanto'" text="Estamos ampliando a rede. A nossa equipe pode ajudar a procurar." data-role="empty">
+                  <button type="button" class="btn" (click)="talk()">Fale conosco</button>
                 </app-empty-state>
               } @else {
                 <app-empty-state [title]="'Ninguém atende em casa em ' + label(current)" text="Desligue o filtro para ver todas as opções." data-role="empty">
@@ -201,11 +186,11 @@ interface CompareRow {
                   <p class="cg-meta">{{ p.specialtyLabel }} · {{ p.city }}</p>
                   @if (p.homeCare || p.wellRated) {
                     <p class="cg-tags">
-                      @if (p.homeCare) {
-                        <app-badge variant="info" icon="house">Atende em casa</app-badge>
-                      }
                       @if (p.wellRatedLabel; as sealText) {
-                        <app-badge variant="success" icon="award" data-role="well-rated">{{ sealText }}</app-badge>
+                        <app-cg-seal tone="gold" icon="award" data-role="well-rated">{{ sealText }}</app-cg-seal>
+                      }
+                      @if (p.homeCare) {
+                        <app-cg-seal tone="care" icon="house">Atende em casa</app-cg-seal>
                       }
                     </p>
                   }
@@ -236,7 +221,19 @@ interface CompareRow {
       }
     </div>
 
-    <app-cg-sheet heading="Lado a lado" [(open)]="compareOpen">
+    <app-cg-sheet heading="Comparação de profissionais" [(open)]="compareOpen">
+      <!-- Quem está sendo comparado, com o selo de quem tem (AC-R27-59). No celular, onde o cabeçalho da tabela some, é esta lista que diz quem é quem. -->
+      <ul class="nx-compare-who" data-role="compare-who">
+        @for (p of compared(); track p.id) {
+          <li>
+            <app-cg-provider-avatar [name]="p.name" size="md" />
+            <span class="nx-compare-who__name">{{ p.name }}</span>
+            @if (p.wellRatedLabel; as sealText) {
+              <app-cg-seal tone="gold" icon="award" data-role="well-rated">{{ sealText }}</app-cg-seal>
+            }
+          </li>
+        }
+      </ul>
       <table class="nx-compare" data-role="compare-table">
         <caption class="sr-only">Comparação das opções escolhidas</caption>
         <thead>
@@ -275,7 +272,7 @@ interface CompareRow {
         </section>
       }
       <ng-container cgSheetActions>
-        <button type="button" class="cg-link-btn" (click)="compareOpen.set(false)">Voltar</button>
+        <button type="button" class="btn" data-role="compare-close" (click)="compareOpen.set(false)">Fechar</button>
       </ng-container>
     </app-cg-sheet>
   `,
@@ -290,8 +287,8 @@ export class SearchPage {
   protected readonly ctx = inject(CaregiverContextService);
 
   protected readonly categories = CATEGORIES;
-  protected style(category: ProviderCategory): { icon: IconName; accent: CgAccent } {
-    return CATEGORY_STYLE[category];
+  protected style(category: ProviderCategory): ServiceKindView {
+    return categoryView(category);
   }
   protected readonly maxCompare = MAX_COMPARE;
 

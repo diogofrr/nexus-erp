@@ -7,9 +7,13 @@ import { ID, ISODateTime } from '../../../../core/models';
 import { nextOne } from '../../../../core/rules/care-agenda';
 import { readingTimeLabel } from '../../../../core/rules/guidance-content';
 import { doseProgress } from '../../../../core/rules/medication-doses';
+import { IconName } from '../../../../shared/ui/display/icon.component';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
+import { failureText } from '../../state/copy-feedback';
 import { formatDayLong, relativeDay, relativeDateTime } from '../../state/day-format';
-import { CgEventType, EnrolledMeeting, EventPlanAccess, enrolledMeetingsOf, eventWhoText, nextOpenMeetingOf } from '../../state/event-type';
+import { CgEventType, EVENT_TYPE_ICONS, EnrolledMeeting, EventPlanAccess, enrolledMeetingsOf, eventWhoText, nextOpenMeetingOf } from '../../state/event-type';
+import { appointmentKindView } from '../../state/service-kind';
+import { CgAccent } from '../../ui/cg-accent';
 import { canBookSession, eventAccessOf } from '../../state/plan-access';
 import { MoodValue, moodLabel } from '../../ui/cg-mood.component';
 import { leadersShort, withArticle } from '../../state/people-format';
@@ -37,6 +41,14 @@ export interface NextEvent {
   forYou: boolean;
   /** O tipo do encontro, quando é um encontro (o selo diz o que é). */
   eventType: CgEventType | null;
+  /** O ícone do compromisso (o mesmo da Agenda); a conversa e os encontros da própria pessoa têm o deles. */
+  icon: IconName;
+  /** A tinta do cartão; `null` herda a da seção. */
+  accent: CgAccent | null;
+  /** O tipo do compromisso (marcação de teste); `you` na conversa e nos encontros. */
+  kind: string;
+  /** "Fisioterapia: " quando o nome digitado não diz o que é (só para o leitor de tela); vazio no resto. */
+  kindPrefix: string;
   /** Para onde o cartão leva. */
   link: string;
   query: Record<string, string> | null;
@@ -106,7 +118,9 @@ export class TodayViewService {
     if (elderId) {
       this.db.careAppointments
         .query((a) => a.elderId === elderId)
-        .forEach((a) =>
+        .forEach((a) => {
+          // O ícone do compromisso (para o Livre, um tipo da rede aparece como "Consulta ou compromisso": o dado não muda).
+          const kind = appointmentKindView(a.kind, this.ctx.planId());
           items.push({
             key: a.id,
             at: a.at,
@@ -117,10 +131,14 @@ export class TodayViewService {
             support: a.place?.trim() ? a.place.trim() : null,
             forYou: false,
             eventType: null,
+            icon: kind.icon,
+            accent: kind.accent,
+            kind: kind.value,
+            kindPrefix: kind.label.toLowerCase() === a.title.trim().toLowerCase() ? '' : `${kind.label}: `,
             link: '/cuidador/rotina/agenda',
             query: null,
-          }),
-        );
+          });
+        });
     }
     const caregiverId = this.ctx.caregiverId();
     if (caregiverId) {
@@ -139,6 +157,10 @@ export class TodayViewService {
             support: null,
             forYou: true,
             eventType: null,
+            icon: 'heart-handshake',
+            accent: null,
+            kind: 'you',
+            kindPrefix: '',
             link: '/cuidador/cuidar-de-mim/atendimento',
             query: null,
           });
@@ -154,6 +176,10 @@ export class TodayViewService {
           support: null,
           forYou: true,
           eventType: m.type,
+          icon: EVENT_TYPE_ICONS[m.type],
+          accent: null,
+          kind: 'you',
+          kindPrefix: '',
           link: '/cuidador/cuidar-de-mim/grupos',
           query: { atividade: m.activityId },
         }),
@@ -186,7 +212,7 @@ export class TodayViewService {
       this.wellbeing.record(this.ctx.requireCaregiverId(), mood);
       return null;
     } catch (error) {
-      return error instanceof WellbeingError ? error.message : 'Não foi possível salvar. Tente de novo; se continuar, fale com a gente.';
+      return error instanceof WellbeingError ? error.message : failureText('registrar');
     }
   }
 

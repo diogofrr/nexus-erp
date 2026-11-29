@@ -114,17 +114,17 @@ describe('Buscar profissionais e serviços', () => {
       }
     });
 
-    it('sem nenhuma (clínica, nutrição, serviço especializado): vazio acolhedor com Falar com a gente', async () => {
+    it('sem nenhuma (clínica, nutrição, serviço especializado): vazio acolhedor com "Fale conosco"', async () => {
       for (const [c, label] of [['clinic', 'Clínica'], ['nutrition', 'Nutrição'], ['specialized_service', 'Serviço especializado']] as const) {
         const app = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=${c}` });
         const empty = app.root.querySelector('[data-role="empty"]') as HTMLElement;
         expect(norm(empty.querySelector('.empty__title')?.textContent)).toBe(`Nenhuma opção em ${label} por enquanto`);
-        expect(norm(empty.textContent)).toContain('Estamos ampliando a rede. A equipe pode ajudar a procurar.');
+        expect(norm(empty.textContent)).toContain('Estamos ampliando a rede. A nossa equipe pode ajudar a procurar.');
         expect(app.root.querySelector('main [data-role="single"]')).toBeNull();
         TestBed.resetTestingModule();
       }
       const app = await bootCaregiverApp('cg_0002', { url: `${URL}?categoria=clinic` });
-      const talk = Array.from(app.root.querySelectorAll<HTMLElement>('main [data-role="empty"] button')).find((b) => norm(b.textContent) === 'Falar com a gente');
+      const talk = Array.from(app.root.querySelectorAll<HTMLElement>('main [data-role="empty"] button')).find((b) => norm(b.textContent) === 'Fale conosco');
       await click(app, talk);
       expect(TestBed.inject(ContactDialogService).isOpen()).toBe(true);
     });
@@ -236,7 +236,9 @@ describe('Buscar profissionais e serviços', () => {
       expect(norm(bar.textContent)).toBe('Comparar escolhidos (2)');
       await click(app, bar);
       const sheet = openSheet(app) as HTMLDialogElement;
-      expect(norm(sheet.querySelector('.cg-sheet__title')?.textContent)).toBe('Lado a lado');
+      expect(norm(sheet.querySelector('.cg-sheet__title')?.textContent)).toBe('Comparação de profissionais');
+      // Leitura: o rodapé tem só "Fechar".
+      expect(Array.from(sheet.querySelectorAll('.cg-sheet__footer button')).map((b) => norm(b.textContent))).toEqual(['Fechar']);
       // CXC-012: uma tabela curta; só entram as linhas em que as opções são diferentes, e o que é igual vem uma vez só.
       const names = Array.from(sheet.querySelectorAll('[data-role="compare-name"]')).map((n) => norm(n.textContent));
       expect(names).toEqual(['Dr. Eduardo Falcão', 'Clínica Movimento Vital']);

@@ -59,15 +59,13 @@ describe('Área network (Rede)', () => {
       expect(app.root.querySelectorAll('main app-cg-note')).toHaveLength(0);
     });
 
-    it('AC-CG-114: quem tem o Cartão (Essencial em diante) vê 3 ladrilhos; o Livre vê 2, sem cadeado, sem convite e sem preço', async () => {
+    it('AC-CG-114: quem tem a Rede (Essencial em diante) tem o Cartão e vê 3 ladrilhos, sem cadeado, sem convite e sem preço', async () => {
       const expected: Record<string, number> = {
         cg_0001: 3,
         cg_0002: 3,
         cg_0027: 3,
         cg_0026: 3,
         cg_0016: 3,
-        cg_0003: 2,
-        cg_0004: 2,
       };
       for (const [id, count] of Object.entries(expected)) {
         const app = await bootCaregiverApp(id, { url: '/cuidador/rede' });
@@ -83,14 +81,15 @@ describe('Área network (Rede)', () => {
       }
     });
 
-    it('AC-CG-114: o ladrilho do Cartão Nexus diz "Seu número e onde usar." ao assinante e não existe para o Livre', async () => {
+    it('AC-CG-114: o ladrilho do Cartão Nexus diz "Seu número e onde usar." ao assinante; para o Livre a porta de Rede não existe', async () => {
       const elza = await bootCaregiverApp('cg_0027', { url: '/cuidador/rede' });
       expect(norm(elza.root.querySelector('[data-role="card-line"]')?.textContent)).toBe('Seu número e onde usar.');
       expect(cards(elza)[2]?.getAttribute('href')).toBe('/cuidador/rede/cartao');
+      // No plano Livre a porta de Rede nem abre (AC-R27-123): o ladrilho não tem para quem não existir.
       TestBed.resetTestingModule();
       const joao = await bootCaregiverApp('cg_0003', { url: '/cuidador/rede' });
-      expect(joao.root.querySelector('[data-role="card-line"]')).toBeNull();
-      expect(cards(joao).map((c) => c.getAttribute('href'))).toEqual(['/cuidador/rede/buscar', '/cuidador/rede/pedidos']);
+      expect(joao.router.url).toBe('/cuidador/hoje');
+      expect(joao.root.querySelector('[data-role="network-cards"]')).toBeNull();
     });
 
     it('a frase de Meus pedidos muda com os fatos da pessoa', async () => {
@@ -130,7 +129,7 @@ describe('Área network (Rede)', () => {
     });
 
     it('AC-CG-115: o aviso "A Nexus organiza a rede. O serviço é feito e pago direto com o profissional." está na tela, como a linha do herói', async () => {
-      const app = await bootCaregiverApp('cg_0003', { url: '/cuidador/rede' });
+      const app = await bootCaregiverApp('cg_0002', { url: '/cuidador/rede' });
       expect(norm(app.root.querySelector('.cg-hero .cg-page-header__desc')?.textContent)).toBe(
         'A Nexus organiza a rede. O serviço é feito e pago direto com o profissional.',
       );

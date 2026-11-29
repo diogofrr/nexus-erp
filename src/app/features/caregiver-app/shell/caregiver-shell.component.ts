@@ -6,11 +6,12 @@ import { filter, map } from 'rxjs';
 import { ToastProfile, ToastService } from '../../../shared/ui/overlay/toast.service';
 import { ViewportService } from '../../../layout/state/viewport.service';
 import { CaregiverContextService } from '../state/caregiver-context.service';
+import { hasNetwork } from '../state/plan-access';
 import { sectionOfUrl } from '../ui/cg-accent';
 import { STORAGE_NOT_SAVING_TEXT, StorageStatusService } from '../state/storage-status.service';
 import { CgContactDialogComponent } from '../ui/cg-contact-dialog.component';
 import { CgHeaderComponent } from '../ui/cg-header.component';
-import { CgNavComponent } from '../ui/cg-nav.component';
+import { CgNavComponent, cgNavItems } from '../ui/cg-nav.component';
 import { CgNoteComponent } from '../ui/cg-note.component';
 import { CgProtoNoteComponent } from '../ui/cg-proto-note.component';
 import { CaregiverUserMenuComponent } from './caregiver-user-menu.component';
@@ -56,7 +57,7 @@ export const CAREGIVER_TOAST_PROFILE: ToastProfile = { maxStack: 1, defaultMs: 8
   template: `
     <a class="skip-link" href="#conteudo" (click)="skipToContent($event)">Ir para o conteúdo</a>
 
-    <app-cg-header [showNav]="ctx.isSignedIn() && wide()">
+    <app-cg-header [showNav]="ctx.isSignedIn() && wide()" [navItems]="navItems()">
       @if (ctx.isSignedIn()) {
         <app-cg-user-menu />
       } @else {
@@ -78,7 +79,7 @@ export const CAREGIVER_TOAST_PROFILE: ToastProfile = { maxStack: 1, defaultMs: 8
     </main>
 
     @if (ctx.isSignedIn() && !wide() && !keyboardOpen()) {
-      <app-cg-nav variant="bottom" />
+      <app-cg-nav variant="bottom" [items]="navItems()" />
     }
 
     <app-cg-contact-dialog />
@@ -102,6 +103,8 @@ export class CaregiverShellComponent {
 
   /** 1024 px ou mais: a navegação vai para o cabeçalho e a barra inferior não existe. */
   protected readonly wide = computed(() => this.viewport.navLayout() !== 'drawer');
+  /** No plano Livre a Rede não existe: a navegação tem 4 itens (Hoje, Rotina, Cuidar de mim e Mais), AC-R27-122. */
+  protected readonly navItems = computed(() => cgNavItems(hasNetwork(this.ctx)));
   protected readonly storage = inject(StorageStatusService);
   protected readonly storageText = STORAGE_NOT_SAVING_TEXT;
   /**

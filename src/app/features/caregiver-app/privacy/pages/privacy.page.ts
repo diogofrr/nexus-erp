@@ -4,6 +4,8 @@ import { PROTOTYPE_NOTICE } from '@core/privacy';
 import { SelfRequestType } from '@core/privacy/subject-rights.service';
 import { CheckboxComponent, IconComponent, IconName } from '@shared/ui';
 import { ToastService } from '@shared/ui/overlay';
+import { failureText } from '../../state/copy-feedback';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgRowComponent } from '../../ui/cg-row.component';
@@ -46,7 +48,7 @@ const CONSENT_ICONS: Readonly<Record<ConsentKey, IconName>> = {
  */
 @Component({
   selector: 'app-privacy-page',
-  imports: [CgHeroComponent, CgRowComponent, CgSheetComponent, CgNoteComponent, CheckboxComponent, IconComponent],
+  imports: [CgFieldErrorComponent, CgHeroComponent, CgRowComponent, CgSheetComponent, CgNoteComponent, CheckboxComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -67,7 +69,6 @@ const CONSENT_ICONS: Readonly<Record<ConsentKey, IconName>> = {
       .priv__effects section { display: grid; gap: 0.25rem; padding: 0.75rem 1rem; border: 0; border-radius: var(--cg-radius-control); background: var(--cg-surface-sunken); }
       .priv__effects h3 { margin: 0; font-size: var(--cg-fs-lead); }
       @media (min-width: 48rem) { .priv__effects { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-      .priv__hint { color: var(--cg-text-soft); font-size: var(--cg-fs-small); }
       .priv__shared { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
       .priv__shared li { display: grid; gap: 0.125rem; padding: 0.75rem 1rem; border: 0; border-radius: var(--cg-radius-control); background: var(--cg-surface-sunken); }
       .priv__shared small { color: var(--cg-text-soft); font-size: var(--cg-fs-small); }
@@ -133,9 +134,9 @@ const CONSENT_ICONS: Readonly<Record<ConsentKey, IconName>> = {
       <section aria-labelledby="priv-data">
         <h2 class="cg-section__title" id="priv-data">Meus dados</h2>
         <ul class="cg-list" data-role="data-actions">
-          <li><app-cg-row title="Pedir uma cópia dos meus dados" icon="download" (activated)="open('copy')" /></li>
+          <li><app-cg-row title="Solicitar uma cópia dos meus dados" icon="download" (activated)="open('copy')" /></li>
           <li><app-cg-row title="Corrigir meus dados" icon="pencil" link="/cuidador/mais/perfil" /></li>
-          <li><app-cg-row title="Pedir eliminação dos meus dados" icon="trash-2" (activated)="openErasure()" /></li>
+          <li><app-cg-row title="Solicitar a eliminação dos meus dados" icon="trash-2" (activated)="openErasure()" /></li>
           <li><app-cg-row title="Com quem os meus dados foram compartilhados" icon="users-round" (activated)="open('sharing')" /></li>
           <li><app-cg-row title="Política de privacidade e contato do encarregado" icon="shield-check" (activated)="open('policy')" /></li>
         </ul>
@@ -180,10 +181,10 @@ const CONSENT_ICONS: Readonly<Record<ConsentKey, IconName>> = {
               <p data-role="history">Ainda não há nada no histórico.</p>
             }
           }
-          @if (error()) {
-            <app-cg-note variant="error"><span data-role="sheet-error">{{ error() }}</span></app-cg-note>
-          }
         </div>
+      }
+      @if (error()) {
+        <app-cg-note cgSheetStatus variant="error" compact><span data-role="sheet-error">{{ error() }}</span></app-cg-note>
       }
       <ng-container cgSheetActions>
         @if (selected(); as item) {
@@ -197,49 +198,57 @@ const CONSENT_ICONS: Readonly<Record<ConsentKey, IconName>> = {
             <button type="button" class="btn" (click)="askRevoke()">Retirar a autorização</button>
           }
         }
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
+        <button type="button" class="cg-link-btn" (click)="close()">Fechar</button>
       </ng-container>
     </app-cg-sheet>
 
     <!-- Efeito de retirar uma autorização, antes de gravar -->
-    <app-cg-sheet heading="Retirar a autorização?" initialFocus="safe-action" [open]="is('revoke')" (openChange)="onOpenChange('revoke', $event)">
+    <app-cg-sheet heading="Retirar a autorização?" size="sm" initialFocus="safe-action" [open]="is('revoke')" (openChange)="onOpenChange('revoke', $event)">
       @if (selected(); as item) {
         <div class="priv__sheet cg-stack cg-stack--tight">
           <p><strong>{{ item.name }}</strong></p>
           <p data-role="revoke-effect">{{ revokeEffect() }}</p>
-          @if (error()) {
-            <app-cg-note variant="error"><span data-role="sheet-error">{{ error() }}</span></app-cg-note>
-          }
         </div>
       }
+      @if (error()) {
+        <app-cg-note cgSheetStatus variant="error" compact><span data-role="sheet-error">{{ error() }}</span></app-cg-note>
+      }
       <ng-container cgSheetActions>
-        <button type="button" class="btn" (click)="confirmRevoke()">Retirar a autorização</button>
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
+        <button type="button" class="btn btn--danger-quiet" (click)="confirmRevoke()">Retirar a autorização</button>
+        <button type="button" class="cg-link-btn" (click)="close()">Manter a autorização</button>
       </ng-container>
     </app-cg-sheet>
 
-    <!-- Pedir uma cópia -->
-    <app-cg-sheet heading="Pedir uma cópia dos meus dados" [open]="is('copy')" (openChange)="onOpenChange('copy', $event)">
+    <!-- Solicitar uma cópia -->
+    <app-cg-sheet heading="Solicitar uma cópia dos meus dados" size="sm" [open]="is('copy')" (openChange)="onOpenChange('copy', $event)">
       <div class="priv__sheet cg-stack cg-stack--tight">
         @if (pendingCopy(); as pending) {
           <app-cg-note variant="info"><span data-role="duplicate">Você já tem um pedido de cópia em andamento.</span></app-cg-note>
         } @else {
           <p data-role="copy-text">{{ copyText }}</p>
         }
-        @if (error()) {
-          <app-cg-note variant="error"><span data-role="sheet-error">{{ error() }}</span></app-cg-note>
-        }
       </div>
+      @if (error()) {
+        <app-cg-note cgSheetStatus variant="error" compact><span data-role="sheet-error">{{ error() }}</span></app-cg-note>
+      }
       <ng-container cgSheetActions>
         @if (!pendingCopy()) {
-          <button type="button" class="btn btn--primary" (click)="requestCopy()">Pedir a cópia</button>
+          <button type="button" class="btn btn--primary" (click)="requestCopy()">Solicitar a cópia</button>
+          <button type="button" class="cg-link-btn" (click)="close()">Cancelar</button>
+        } @else {
+          <button type="button" class="btn" (click)="close()">Fechar</button>
         }
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
       </ng-container>
     </app-cg-sheet>
 
     <!-- Pedir a eliminação (ato irreversível: o único botão vermelho da tela) -->
-    <app-cg-sheet heading="Pedir eliminação dos meus dados" initialFocus="safe-action" [open]="is('erasure')" (openChange)="onOpenChange('erasure', $event)">
+    <app-cg-sheet
+      heading="Solicitar a eliminação dos meus dados"
+      tone="danger"
+      initialFocus="safe-action"
+      [open]="is('erasure')"
+      (openChange)="onOpenChange('erasure', $event)"
+    >
       <div class="priv__sheet cg-stack cg-stack--tight">
         @if (pendingErasure(); as pending) {
           <app-cg-note variant="info"><span data-role="duplicate">Você já tem um pedido de eliminação em andamento.</span></app-cg-note>
@@ -256,20 +265,25 @@ const CONSENT_ICONS: Readonly<Record<ConsentKey, IconName>> = {
           </div>
           <p data-role="erasure-deadline">{{ deadlineText }}</p>
           <p data-role="erasure-continue">{{ continueText }}</p>
-          <app-checkbox [(checked)]="understood">Entendi o que será eliminado e o que ficará guardado</app-checkbox>
-          @if (!understood()) {
-            <p class="priv__hint" data-role="erasure-hint">Marque a caixa para poder pedir.</p>
+          <div id="priv-understood">
+            <app-checkbox [(checked)]="understood">Entendi o que será eliminado e o que ficará guardado</app-checkbox>
+          </div>
+          @if (understoodError() && !understood()) {
+            <!-- O botão fica sempre habilitado (UX F.5): sem a caixa marcada, o toque mostra o erro logo abaixo dela. -->
+            <app-cg-field-error errorId="priv-understood-error"><span data-role="erasure-hint">Marque a caixa para confirmar que você entendeu o que será eliminado.</span></app-cg-field-error>
           }
         }
-        @if (error()) {
-          <app-cg-note variant="error"><span data-role="sheet-error">{{ error() }}</span></app-cg-note>
-        }
       </div>
+      @if (error()) {
+        <app-cg-note cgSheetStatus variant="error" compact><span data-role="sheet-error">{{ error() }}</span></app-cg-note>
+      }
       <ng-container cgSheetActions>
         @if (!pendingErasure()) {
-          <button type="button" class="btn btn--danger" [disabled]="!understood()" (click)="requestErasure()">Pedir eliminação</button>
+          <button type="button" class="btn btn--danger-quiet" data-role="request-erasure" (click)="requestErasure()">Solicitar eliminação</button>
+          <button type="button" class="cg-link-btn" (click)="close()">Manter meus dados</button>
+        } @else {
+          <button type="button" class="btn" (click)="close()">Fechar</button>
         }
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
       </ng-container>
     </app-cg-sheet>
 
@@ -291,7 +305,7 @@ const CONSENT_ICONS: Readonly<Record<ConsentKey, IconName>> = {
         <p data-role="shared-note">{{ sharingNote }}</p>
       </div>
       <ng-container cgSheetActions>
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
+        <button type="button" class="btn" (click)="close()">Fechar</button>
       </ng-container>
     </app-cg-sheet>
 
@@ -310,7 +324,7 @@ const CONSENT_ICONS: Readonly<Record<ConsentKey, IconName>> = {
       }
       <p data-role="policy-proto">{{ protoNotice }}</p>
       <ng-container cgSheetActions>
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
+        <button type="button" class="btn" (click)="close()">Fechar</button>
       </ng-container>
     </app-cg-sheet>
   `,
@@ -338,6 +352,8 @@ export class PrivacyPage {
   private readonly selectedKey = signal<ConsentKey | null>(null);
   protected readonly historyOpen = signal(false);
   protected readonly understood = signal(false);
+  /** A pessoa tocou em "Solicitar eliminação" sem marcar a caixa: o erro de campo aparece logo abaixo dela. */
+  protected readonly understoodError = signal(false);
   protected readonly error = signal('');
 
   protected readonly selected = computed<ConsentItem | null>(
@@ -370,6 +386,7 @@ export class PrivacyPage {
 
   protected openErasure(): void {
     this.understood.set(false);
+    this.understoodError.set(false);
     this.open('erasure');
   }
 
@@ -413,7 +430,12 @@ export class PrivacyPage {
   }
 
   protected requestErasure(): void {
-    this.finishRequest(this.privacy.requestErasure(), 'Pedido feito. Você continua usando o app até a equipe concluir.');
+    if (!this.understood()) {
+      this.understoodError.set(true);
+      return;
+    }
+    this.understoodError.set(false);
+    this.finishRequest(this.privacy.requestErasure(), 'Pedido registrado. Você continua usando o aplicativo até a nossa equipe concluir.');
   }
 
   protected withdraw(request: RequestItem): void {
@@ -429,7 +451,7 @@ export class PrivacyPage {
     if (this.privacy.download()) {
       this.toast.show({ message: 'Arquivo baixado.', durationMs: 8000 });
     } else {
-      this.toast.show({ message: 'Não foi possível baixar o arquivo. Tente de novo.', tone: 'danger', durationMs: 8000 });
+      this.toast.show({ message: failureText('baixar o arquivo'), tone: 'danger', durationMs: 8000 });
     }
   }
 

@@ -17,7 +17,7 @@ export interface CaregiverMessageInput {
   body: string;
 }
 
-export const EMPTY_MESSAGE_ERROR = 'Escreva a sua mensagem para enviar.';
+export const EMPTY_MESSAGE_ERROR = 'Escreva a sua mensagem antes de enviar.';
 
 /**
  * Mensagens do cuidador para a equipe pelo aplicativo (RN-CAN-01, RN-CAN-02, RN-CAN-04, RN-USR-07). Chega à caixa
@@ -56,7 +56,7 @@ export class CaregiverMessagesService {
       return { ok: false, error: tooLongText(isTooLong(body, FREE_TEXT_MAX_CHARS) ? FREE_TEXT_MAX_CHARS : NAME_MAX_CHARS) };
     }
     if (!this.db.caregivers.exists(caregiverId)) {
-      return { ok: false, error: 'Não foi possível enviar. Sua mensagem continua aqui. Tente de novo.' };
+      return { ok: false, error: 'Não foi possível enviar. A sua mensagem foi mantida. Tente novamente.' };
     }
     const now = this.clock.now();
     const message = this.db.messages.create({

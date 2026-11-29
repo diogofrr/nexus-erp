@@ -8,6 +8,7 @@ import { ConsentEvent, ConsentKey, ConsentStatus, DataSubjectRequest } from '@co
 import { ConsentService, DataSubjectRequestService } from '@core/privacy';
 import { SubjectRightsService, SelfRequestType } from '@core/privacy/subject-rights.service';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
+import { failureText } from '../../state/copy-feedback';
 import { dayMonth } from '../../state/day-format';
 import {
   CONSENT_NAMES,
@@ -171,7 +172,7 @@ export class PrivacyService {
       const result = this.rights.withdraw(this.ctx.requireCaregiverId(), requestId);
       return result.ok ? { ok: true } : { ok: false, error: 'Este pedido não pode mais ser retirado.' };
     } catch {
-      return { ok: false, error: 'Não foi possível retirar o pedido. Tente de novo; se continuar, fale com a gente.' };
+      return { ok: false, error: failureText('retirar o pedido') };
     }
   }
 
@@ -226,7 +227,7 @@ export class PrivacyService {
       run();
       return { ok: true };
     } catch {
-      return { ok: false, error: 'Não foi possível registrar. Tente de novo; se continuar, fale com a gente.' };
+      return { ok: false, error: failureText('registrar') };
     }
   }
 
@@ -241,9 +242,9 @@ export class PrivacyService {
       if (result.reason === 'duplicate') {
         return { ok: false, error: 'duplicate', duplicateOf: result.existing.protocol };
       }
-      return { ok: false, error: 'Não foi possível registrar o pedido. Tente de novo; se continuar, fale com a gente.' };
+      return { ok: false, error: failureText('registrar o pedido') };
     } catch {
-      return { ok: false, error: 'Não foi possível registrar o pedido. Tente de novo; se continuar, fale com a gente.' };
+      return { ok: false, error: failureText('registrar o pedido') };
     }
   }
 

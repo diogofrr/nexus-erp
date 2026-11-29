@@ -7,6 +7,7 @@ import { CaregiverContextService } from '../../state/caregiver-context.service';
 import { COPY_TEXT_FAILED } from '../../state/copy-feedback';
 import { firstNameOf } from '../../state/people-format';
 import { CgCardComponent } from '../../ui/cg-card.component';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgSwitchComponent } from '../../ui/cg-switch.component';
@@ -27,7 +28,7 @@ const GUARANTEE = 'Nada de conversa com psicólogo, grupo ou resultado da escala
  */
 @Component({
   selector: 'app-family-page',
-  imports: [CgCardComponent, CgHeroComponent, CgNoteComponent, CgSwitchComponent],
+  imports: [CgCardComponent, CgFieldErrorComponent, CgHeroComponent, CgNoteComponent, CgSwitchComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .family-box {
@@ -44,14 +45,9 @@ const GUARANTEE = 'Nada de conversa com psicólogo, grupo ou resultado da escala
       color: var(--cg-text-soft);
       user-select: none;
     }
-    .family-reason,
     .family-status,
     .family-lead {
       margin: 0;
-    }
-    .family-reason {
-      color: var(--cg-text-soft);
-      font-weight: var(--fw-semibold);
     }
     .family-status {
       color: var(--cg-ok-fg);
@@ -131,16 +127,17 @@ const GUARANTEE = 'Nada de conversa com psicólogo, grupo ou resultado da escala
             aria-label="Texto para a sua família"
             tabindex="0"
           >{{ text() ?? 'Escolha o que você quer compartilhar.' }}</div>
-          @if (!anySelected()) {
-            <p class="family-reason" id="family-reason">Escolha pelo menos um item.</p>
+          @if (noneChosen() && !anySelected()) {
+            <!-- O botão fica sempre habilitado (UX F.5): sem item escolhido, o toque mostra o erro junto do texto. -->
+            <app-cg-field-error errorId="family-reason">Escolha pelo menos um item para montar o texto.</app-cg-field-error>
           }
           <app-cg-note variant="soft" icon="lock">{{ guarantee }}</app-cg-note>
           <div class="family-actions">
             <button
               type="button"
               class="btn btn--primary"
-              [disabled]="!anySelected()"
-              [attr.aria-describedby]="anySelected() ? null : 'family-reason'"
+              data-role="copy-text"
+              [attr.aria-describedby]="noneChosen() && !anySelected() ? 'family-reason' : null"
               (click)="copyText()"
             >Copiar texto</button>
           </div>
@@ -164,6 +161,8 @@ export class FamilyPage {
   protected readonly choices = signal<FamilyShareChoices>(NO_FAMILY_CHOICES);
   protected readonly declined = signal(false);
   protected readonly status = signal<string | null>(null);
+  /** A pessoa tocou em "Copiar texto" sem escolher item: o erro aparece junto do texto até ela escolher um. */
+  protected readonly noneChosen = signal(false);
 
   protected readonly description = computed(() => {
     const elder = this.ctx.elder();
@@ -189,8 +188,10 @@ export class FamilyPage {
   protected async copyText(): Promise<void> {
     const content = this.text();
     if (content === null) {
+      this.noneChosen.set(true);
       return;
     }
+    this.noneChosen.set(false);
     const element = this.box()?.nativeElement;
     if (await copyOrSelect(content, element, this.doc)) {
       this.status.set(null);

@@ -7,8 +7,10 @@ import { Clock } from '@core/clock/clock.service';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
 import { CARE_INVITE, CARE_TODAY_TEXT, careTodayHeading } from '../../state/care-note';
 import { ContactDialogService } from '../../state/contact-dialog.service';
+import { failureText } from '../../state/copy-feedback';
 import { CgChoiceGroupComponent } from '../../ui/cg-choice-group.component';
 import { CgEmergencyNoteComponent } from '../../ui/cg-emergency-note.component';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgIconBadgeComponent } from '../../ui/cg-icon-badge.component';
 import { CgIllustrationComponent } from '../../ui/cg-illustration.component';
@@ -56,6 +58,7 @@ type SheetView = 'bands' | 'week' | 'review' | 'arrange';
     CgSheetComponent,
     CgChoiceGroupComponent,
     CgEmergencyNoteComponent,
+    CgFieldErrorComponent,
     IconComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,7 +67,10 @@ type SheetView = 'bands' | 'week' | 'review' | 'arrange';
       .well__line { margin: 0; }
       .well__answer { margin: 0.25rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
       .well__list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-      .well__list li { padding: 0.5rem 0.75rem; border-left: 3px solid var(--cg-border-control); background: var(--cg-surface-sunken); border-radius: 0 var(--cg-radius-control) var(--cg-radius-control) 0; }
+      .well__bands { margin: 0; }
+      .well__bands dt { font-weight: var(--fw-semibold); }
+      .well__bands dd { margin: 0; }
+      .well__list li, .well__bands > div { padding: 0.5rem 0.75rem; border-left: 3px solid var(--cg-border-control); background: var(--cg-surface-sunken); border-radius: 0 var(--cg-radius-control) var(--cg-radius-control) 0; }
       .well__sheet p { margin: 0; }
       .well__tools { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
       .well__head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
@@ -113,7 +119,7 @@ type SheetView = 'bands' | 'week' | 'review' | 'arrange';
               <app-cg-mood (chosen)="chooseMood($event)" />
             }
             @if (moodError()) {
-              <app-cg-note variant="error"><span data-role="mood-error">{{ moodError() }}</span></app-cg-note>
+              <app-cg-note variant="error" compact><span data-role="mood-error">{{ moodError() }}</span></app-cg-note>
             }
           </div>
           <div>
@@ -180,7 +186,7 @@ type SheetView = 'bands' | 'week' | 'review' | 'arrange';
     </div>
 
     <!-- Os últimos 7 dias do humor -->
-    <app-cg-sheet heading="Os últimos 7 dias" [open]="is('week')" (openChange)="onOpenChange('week', $event)">
+    <app-cg-sheet heading="Os últimos 7 dias" size="sm" [open]="is('week')" (openChange)="onOpenChange('week', $event)">
       @if (week().length > 0) {
         <ul class="well__list" data-role="week-list">
           @for (entry of week(); track entry.id) {
@@ -188,10 +194,10 @@ type SheetView = 'bands' | 'week' | 'review' | 'arrange';
           }
         </ul>
       } @else {
-        <p data-role="week-empty">Você ainda não anotou nenhum dia nesta semana.</p>
+        <p data-role="week-empty">Você ainda não registrou nenhum dia nesta semana.</p>
       }
       <ng-container cgSheetActions>
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
+        <button type="button" class="btn" (click)="close()">Fechar</button>
       </ng-container>
     </app-cg-sheet>
 
@@ -199,24 +205,28 @@ type SheetView = 'bands' | 'week' | 'review' | 'arrange';
     <app-cg-sheet heading="Entender as faixas" [open]="is('bands')" (openChange)="onOpenChange('bands', $event)">
       <div class="well__sheet cg-stack cg-stack--tight" data-role="bands-sheet">
         <p>A escala ajuda a equipe a escutar você. Não é um diagnóstico.</p>
-        <ul class="well__list">
+        <!-- Lista de definição: a faixa em negrito e a frase embaixo. -->
+        <dl class="well__list well__bands">
           @for (band of bands; track band.band) {
-            <li>{{ band.label }} ({{ band.min }} a {{ band.max }}): {{ meaning[band.band] }}</li>
+            <div>
+              <dt>{{ band.label }} ({{ band.min }} a {{ band.max }})</dt>
+              <dd>{{ meaning[band.band] }}</dd>
+            </div>
           }
-        </ul>
+        </dl>
         <p data-role="bands-closing">{{ closing }}</p>
       </div>
       <ng-container cgSheetActions>
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
+        <button type="button" class="btn" (click)="close()">Fechar</button>
       </ng-container>
     </app-cg-sheet>
 
     <!-- Pedir revisão -->
-    <app-cg-sheet heading="Pedir revisão" [open]="is('review')" (openChange)="onOpenChange('review', $event)">
+    <app-cg-sheet heading="Solicitar revisão" [open]="is('review')" (openChange)="onOpenChange('review', $event)">
       <div class="well__sheet cg-stack cg-stack--tight">
         <p>{{ reviewText }}</p>
         <div class="field" [class.field--error]="!!reviewError()">
-          <label class="field__label" for="well-review">O que você quer que a equipe reveja?</label>
+          <label class="field__label" for="well-review">O que você deseja que a equipe reveja?</label>
           <textarea
             id="well-review"
             class="textarea"
@@ -237,22 +247,22 @@ type SheetView = 'bands' | 'week' | 'review' | 'arrange';
       </div>
       <ng-container cgSheetActions>
         <button type="button" class="btn btn--primary" data-role="send-review" (click)="sendReview()">Enviar pedido</button>
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
+        <button type="button" class="cg-link-btn" (click)="close()">Cancelar</button>
       </ng-container>
     </app-cg-sheet>
 
     <!-- Combinar um horário -->
-    <app-cg-sheet heading="Combinar um horário" [open]="is('arrange')" (openChange)="onOpenChange('arrange', $event)">
+    <app-cg-sheet heading="Agendar um horário" size="sm" [open]="is('arrange')" (openChange)="onOpenChange('arrange', $event)">
       <div class="well__sheet cg-stack cg-stack--tight">
-        <p>Em que período a equipe pode falar com você?</p>
-        <app-cg-choice-group legend="Período" [options]="periods" [(value)]="period" />
+        <!-- A pergunta é a legenda do grupo (o nome acessível); o erro de campo fica logo abaixo do grupo. -->
+        <app-cg-choice-group legend="Em que período a equipe pode falar com você?" [options]="periods" [(value)]="period" />
         @if (arrangeError()) {
-          <app-cg-note variant="error"><span data-role="arrange-error">{{ arrangeError() }}</span></app-cg-note>
+          <app-cg-field-error><span data-role="arrange-error">{{ arrangeError() }}</span></app-cg-field-error>
         }
       </div>
       <ng-container cgSheetActions>
         <button type="button" class="btn btn--primary" data-role="send-arrange" (click)="sendArrange()">Enviar para a equipe</button>
-        <button type="button" class="cg-link-btn" (click)="close()">Voltar</button>
+        <button type="button" class="cg-link-btn" (click)="close()">Cancelar</button>
       </ng-container>
     </app-cg-sheet>
   `,
@@ -353,7 +363,7 @@ export class MyWellbeingPage {
     if (this.view.authorizeAgain().ok) {
       this.toast.show({ message: 'Autorização registrada. O acompanhamento volta.', durationMs: 8000 });
     } else {
-      this.toast.show({ message: 'Não foi possível registrar. Tente de novo; se continuar, fale com a gente.', tone: 'danger', durationMs: 8000 });
+      this.toast.show({ message: failureText('registrar'), tone: 'danger', durationMs: 8000 });
     }
   }
 

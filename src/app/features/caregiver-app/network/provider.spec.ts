@@ -69,7 +69,7 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       );
       expect(mainText(app)).toContain('Condições para quem é da Nexus');
       expect(norm(app.root.querySelector('[data-role="conditions"]')?.textContent)).toBe(app.db.providers.require('prv_01').conditionsForNexusUsers);
-      expect(norm(requestButton(app)?.textContent)).toBe('Pedir serviço');
+      expect(norm(requestButton(app)?.textContent)).toBe('Solicitar serviço');
     });
 
     it('sem 5 avaliações, "Ainda sem nota (menos de 5 avaliações)"; sem conselho, não há linha de registro', async () => {
@@ -126,7 +126,7 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
         const app = await bootCaregiverApp('cg_0002', { url: url('prv_01') });
         await click(app, byText(app, 'main button', 'Copiar número'));
         expect(norm(app.root.querySelector('[data-role="copy-fallback"]')?.textContent)).toBe(
-          'Não foi possível copiar. Segure sobre o número e escolha Copiar.',
+          'Não foi possível copiar. Mantenha o dedo sobre o número e escolha Copiar.',
         );
         expect(app.root.querySelector('[data-role="phone"]')).not.toBeNull();
       } finally {
@@ -154,7 +154,7 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
     it('Essencial, Cuida e Sustenta têm o botão Pedir serviço; para o plano Livre a ficha não existe (AC-R27-124)', async () => {
       for (const id of ['cg_0002', 'cg_0001', 'cg_0027']) {
         const app = await bootCaregiverApp(id, { url: url('prv_02') });
-        expect(norm(requestButton(app)?.textContent)).toBe('Pedir serviço');
+        expect(norm(requestButton(app)?.textContent)).toBe('Solicitar serviço');
         TestBed.resetTestingModule();
       }
       // O núcleo não entrega a ficha a quem está no Livre: sem nome, sem telefone e sem botão de pedir.
@@ -173,7 +173,7 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       const app = await bootCaregiverApp('cg_0002', { url: url('prv_01') });
       await click(app, requestButton(app));
       const sheet = openSheet(app) as HTMLDialogElement;
-      expect(norm(sheet.querySelector('.cg-sheet__title')?.textContent)).toBe('Pedir serviço');
+      expect(norm(sheet.querySelector('.cg-sheet__title')?.textContent)).toBe('Solicitar serviço');
       expect(norm(sheet.querySelector('.field__label')?.textContent)).toBe('O que você precisa?');
       expect(norm(sheet.querySelector('.cg-choices__legend')?.textContent)).toBe('Onde?');
       expect(Array.from(sheet.querySelectorAll('label.cg-choice')).map((l) => norm(l.textContent))).toEqual(['Em casa', 'No local do profissional']);
@@ -232,10 +232,10 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       const app = await bootCaregiverApp('cg_0002', { url: url('prv_01') });
       await click(app, requestButton(app));
       await fillAndSend(app, '', null);
-      expect(norm(openSheet(app)?.querySelector('.field__error')?.textContent)).toBe('Erro: Conte em uma frase o que você precisa.');
+      expect(norm(openSheet(app)?.querySelector('.field__error')?.textContent)).toBe('Erro: Descreva, em uma frase, o que você precisa.');
       expect(app.db.serviceRequests.count((r) => r.caregiverId === 'cg_0002')).toBe(0);
       await fillAndSend(app, 'Fisioterapia', null);
-      expect(norm(openSheet(app)?.querySelector('[data-role="modality-error"]')?.textContent)).toBe('Erro: Escolha onde você quer ser atendido.');
+      expect(norm(openSheet(app)?.querySelector('[data-role="modality-error"]')?.textContent)).toBe('Erro: Escolha onde será o atendimento.');
       expect(app.db.serviceRequests.count((r) => r.caregiverId === 'cg_0002')).toBe(0);
       // O que a pessoa digitou não se perde.
       expect((openSheet(app)?.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Fisioterapia');
@@ -250,24 +250,24 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       expect(app.db.serviceRequests.find((r) => r.caregiverId === 'cg_0002' && r.providerId === 'prv_02')?.modality).toBe('at_provider');
     });
 
-    it('Voltar fecha a folha sem enviar', async () => {
+    it('"Cancelar" fecha a folha sem enviar', async () => {
       const app = await bootCaregiverApp('cg_0002', { url: url('prv_01') });
       await click(app, requestButton(app));
-      await click(app, byText(app, 'main dialog.cg-sheet[open] button', 'Voltar'));
+      await click(app, byText(app, 'main dialog.cg-sheet[open] button', 'Cancelar'));
       expect(openSheet(app)).toBeNull();
       expect(app.db.serviceRequests.count((r) => r.caregiverId === 'cg_0002')).toBe(0);
     });
   });
 
   describe('sem a cláusula de proteção de dados (AC-CG-127, S-19)', () => {
-    it('não há Pedir serviço; a nota é neutra e leva a Falar com a gente', async () => {
+    it('não há "Solicitar serviço"; a nota é neutra e leva a "Fale conosco"', async () => {
       const app = await bootCaregiverApp('cg_0002', { url: url('prv_20') });
       expect(app.root.querySelector('main h1')?.textContent?.trim()).toBe('Cuidadora Rosimeire Tavares');
       expect(requestButton(app)).toBeNull();
       expect(norm(app.root.querySelector('[data-role="no-request"]')?.textContent)).toContain(
-        'No momento não é possível pedir este profissional pelo app. A equipe pode ajudar.',
+        'No momento, não é possível solicitar este profissional pelo aplicativo. A nossa equipe pode ajudar.',
       );
-      await click(app, byText(app, 'main button', 'Falar com a gente'));
+      await click(app, byText(app, 'main button', 'Fale conosco'));
       expect(TestBed.inject(ContactDialogService).isOpen()).toBe(true);
     });
 
@@ -285,7 +285,7 @@ describe('Profissional: a ficha e o pedido de serviço', () => {
       const seen: string[] = [];
       for (const id of ['prv_14', 'prv_10', 'prv_19', 'prv_16', 'prv_18', 'prv_99']) {
         const app = await bootCaregiverApp('cg_0027', { url: url(id) });
-        expect(app.root.querySelector('main .empty__title')?.textContent?.trim()).toBe('Não encontramos este profissional.');
+        expect(app.root.querySelector('main .empty__title')?.textContent?.trim()).toBe('Este profissional não foi encontrado.');
         const back = byText(app, 'main a', 'Voltar para a busca');
         expect(back?.getAttribute('href')).toBe('/cuidador/rede/buscar');
         const html = norm(app.root.querySelector('main')?.textContent);

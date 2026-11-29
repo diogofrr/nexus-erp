@@ -19,10 +19,10 @@ export function isTooLong(text: string, max: number): boolean {
   return text.trim().length > max;
 }
 
-/** Frase para a tela junto do campo ("Escreva até 120 caracteres."). */
+/** Frase para a tela junto do campo ("O texto passou do limite. Escreva até 120 caracteres."). */
 export function tooLongText(max: number): string {
-  return `Escreva até ${max} caracteres.`;
+  return `O texto passou do limite. Escreva até ${max} caracteres.`;
 }
 
 /** Frase para a tela quando a data digitada não existe (30/02, 31/04): junto do campo, sem culpar a pessoa (QAC-015). */
-export const INVALID_DATE_TEXT = 'Escolha uma data que exista.';
+export const INVALID_DATE_TEXT = 'Esta data não existe. Confira o dia e o mês.';

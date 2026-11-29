@@ -13,6 +13,8 @@ import { CaregiverContextService } from '../../state/caregiver-context.service';
 import { ContactDialogService } from '../../state/contact-dialog.service';
 import { CgCardComponent } from '../../ui/cg-card.component';
 import { CgChoiceGroupComponent } from '../../ui/cg-choice-group.component';
+import { failureText } from '../../state/copy-feedback';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgSheetComponent } from '../../ui/cg-sheet.component';
@@ -33,7 +35,6 @@ import type { CgChoice } from '../../ui/cg-choice-group.component';
 
 type Section = 'you' | 'elder' | 'daily';
 
-const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fale com a gente.';
 
 const chosen =
   (message: string): ValidatorFn =>
@@ -53,6 +54,7 @@ const chosen =
   imports: [
     CgCardComponent,
     CgChoiceGroupComponent,
+    CgFieldErrorComponent,
     CgNoteComponent,
     CgHeroComponent,
     CgSheetComponent,
@@ -108,11 +110,6 @@ const chosen =
     }
     .profile-select {
       width: 100%;
-    }
-    .profile-error {
-      margin: 0;
-      color: var(--cg-error-fg);
-      font-size: var(--cg-fs-small);
     }
     .profile-p {
       margin: 0;
@@ -183,10 +180,7 @@ const chosen =
     </div>
 
     <app-cg-sheet [heading]="sheetTitle()" [(open)]="sheetOpen">
-      <app-error-summary short [items]="errors()" />
-      @if (failure(); as text) {
-        <app-cg-note variant="error">{{ text }}</app-cg-note>
-      }
+      <app-error-summary action="salvar" [items]="errors()" />
 
       @switch (section()) {
         @case ('you') {
@@ -237,7 +231,7 @@ const chosen =
                 (valueChange)="elderForm.controls.dependency.setValue($event)"
               />
               @if (submitted() && elderForm.controls.dependency.invalid) {
-                <p class="profile-error"><span class="sr-only">Erro: </span>Escolha como está a rotina dela.</p>
+                <app-cg-field-error errorId="pf-dependency-error">Escolha como está a rotina da pessoa.</app-cg-field-error>
               }
             </div>
           </div>
@@ -259,13 +253,13 @@ const chosen =
             </app-form-field>
             <div id="pf-channel">
               <app-cg-choice-group
-                legend="Como você prefere que a gente fale com você?"
+                legend="Como você prefere receber o nosso contato?"
                 [options]="channelChoices()"
                 [value]="daily.controls.channel.value"
                 (valueChange)="daily.controls.channel.setValue($event)"
               />
               @if (submitted() && daily.controls.channel.invalid) {
-                <p class="profile-error"><span class="sr-only">Erro: </span>Escolha como você prefere que a gente fale com você.</p>
+                <app-cg-field-error errorId="pf-channel-error">Escolha como você prefere receber o nosso contato.</app-cg-field-error>
               }
             </div>
             @if (daily.controls.channel.value === 'whatsapp') {
@@ -282,9 +276,12 @@ const chosen =
         }
       }
 
+      @if (failure(); as text) {
+        <app-cg-note cgSheetStatus variant="error" compact data-role="save-failure">{{ text }}</app-cg-note>
+      }
       <ng-container cgSheetActions>
         <button type="button" class="btn btn--primary" (click)="save()">Salvar alterações</button>
-        <button type="button" class="cg-link-btn" (click)="sheetOpen.set(false)">Voltar</button>
+        <button type="button" class="cg-link-btn" (click)="sheetOpen.set(false)">Cancelar</button>
       </ng-container>
     </app-cg-sheet>
   `,
@@ -323,11 +320,11 @@ export class ProfilePage {
     fullName: new FormControl('', { nonNullable: true, validators: ELDER_VALIDATORS.fullName }),
     birthDate: new FormControl('', { nonNullable: true, validators: ELDER_VALIDATORS.birthDate(this.today) }),
     relationship: new FormControl<Relationship | null>(null, [chosen('Escolha quem é essa pessoa para você.')]),
-    dependency: new FormControl<Dependency | null>(null, [chosen('Escolha como está a rotina dela.')]),
+    dependency: new FormControl<Dependency | null>(null, [chosen('Escolha como está a rotina da pessoa.')]),
   });
   protected readonly daily = new FormGroup({
     hours: new FormControl<number | null>(null, HOURS_VALIDATORS),
-    channel: new FormControl<Channel | null>(null, [chosen('Escolha como você prefere que a gente fale com você.')]),
+    channel: new FormControl<Channel | null>(null, [chosen('Escolha como você prefere receber o nosso contato.')]),
     whatsapp: new FormControl('', {
       nonNullable: true,
       validators: [
@@ -341,7 +338,7 @@ export class ProfilePage {
           }
           return value.length < 14 || validateFictitiousPhone(value).valid
             ? null
-            : { phone: { message: 'O telefone deve ter o formato (34) 90000-0000.' } };
+            : { phone: { message: 'Informe o telefone com o DDD, por exemplo (34) 90000-0000.' } };
         },
       ],
     }),
@@ -357,11 +354,11 @@ export class ProfilePage {
   protected readonly sheetTitle = computed(() => {
     switch (this.section()) {
       case 'you':
-        return 'Editar: Você';
+        return 'Editar os seus dados';
       case 'elder':
-        return 'Editar: Quem você cuida';
+        return 'Editar quem você cuida';
       default:
-        return 'Editar: Seu dia a dia';
+        return 'Editar o seu dia a dia';
     }
   });
 
@@ -492,7 +489,7 @@ export class ProfilePage {
       this.sheetOpen.set(false);
       this.toasts.show({ message: changed ? 'Dados salvos.' : 'Nada mudou.', durationMs: 8000 });
     } catch (error) {
-      this.failure.set(error instanceof ProfileError ? error.message : SAVE_FAILED);
+      this.failure.set(error instanceof ProfileError ? error.message : failureText('salvar'));
     }
   }
 }

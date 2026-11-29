@@ -2,20 +2,26 @@ import { Injectable, inject } from '@angular/core';
 import { CaregiverOwnership } from '../../../../core/auth/caregiver-ownership';
 import { Clock } from '../../../../core/clock/clock.service';
 import { Database } from '../../../../core/data/database';
-import { CareAppointment, ID, ISODate } from '../../../../core/models';
+import { CareAppointment, ID } from '../../../../core/models';
 import {
-  AppointmentDraft,
+  AppointmentFormProblem,
   AppointmentKind,
-  AppointmentProblem,
-  appointmentInstant,
-  appointmentProblems,
+  AppointmentWhen,
+  AppointmentWhenDraft,
+  appointmentFormProblems,
+  canUseAppointmentKind,
+  whenToInstant,
 } from '../../../../core/rules/care-agenda';
+import { CaregiverContextService } from '../../state/caregiver-context.service';
+
+/** O que impede de salvar: um problema do formulário ou um compromisso que o plano não pode gravar. */
+export type AgendaProblem = AppointmentFormProblem | 'kind_not_allowed';
 
 /** Compromisso que não pôde ser salvo. `problems` diz o que está errado (a tela mostra junto de cada campo). */
 export class AgendaError extends Error {
   constructor(
     message: string,
-    readonly problems: readonly AppointmentProblem[],
+    readonly problems: readonly AgendaProblem[],
   ) {
     super(message);
     this.name = 'AgendaError';
@@ -26,22 +32,26 @@ export class AgendaError extends Error {
 export interface AppointmentInput {
   title: string;
   kind: AppointmentKind;
-  date: ISODate;
-  time: string;
-  /** Onde ou com quem (opcional). */
+  /** "Quando": dia e hora juntos, `AAAA-MM-DDTHH:mm` (o valor de `datetime-local`). */
+  when: AppointmentWhen;
+  /** Local ou profissional (opcional). */
   place: string;
   reminder: boolean;
 }
 
 /**
  * Agenda da pessoa idosa no aplicativo do cuidador (RN-USR-07, RN-USR-09): adicionar, remarcar, ligar ou desligar o
- * lembrete e tirar da agenda. Valida na borda com a regra pura do núcleo (`appointmentProblems`), então a tela e o
- * serviço dizem a mesma coisa. Tirar da agenda devolve o registro para o "Desfazer" (`restore`). O cuidador não
- * gera linha de log do próprio dado (decisão 2 do contexto).
+ * lembrete e excluir. Valida na borda com a regra pura do núcleo (`appointmentFormProblems`, com o campo único
+ * "Quando"), então a tela e o serviço dizem a mesma coisa. Excluir devolve o registro para o "Desfazer" (`restore`). O
+ * cuidador não gera linha de log do próprio dado (decisão 2 do contexto).
+ *
+ * O plano decide os compromissos que podem ser gravados (`canUseAppointmentKind`): quem não tem a Rede (plano Livre) só
+ * grava "Consulta ou compromisso" e "Terapia", mesmo com o formulário forjado. Remarcar um compromisso antigo de serviço
+ * da rede continua valendo (o dado não muda, AC-R27-151); o que se recusa é PASSAR a um tipo que o plano não inclui.
  *
  * ```ts
  * const agenda = inject(AgendaService);
- * const created = agenda.add('el_0001', { title: 'Consulta', kind: 'medical', date: '2026-11-06', time: '15:00', place: '', reminder: true });
+ * const created = agenda.add('el_0001', { title: 'Consulta', kind: 'appointment', when: '2026-11-06T15:00', place: '', reminder: true });
  * ```
  */
 @Injectable({ providedIn: 'root' })
@@ -49,6 +59,7 @@ export class AgendaService {
   private readonly db = inject(Database);
   private readonly clock = inject(Clock);
   private readonly ownership = inject(CaregiverOwnership);
+  private readonly ctx = inject(CaregiverContextService);
 
   /** Os compromissos da pessoa idosa (reativo). */
   appointmentsOf(elderId: ID): CareAppointment[] {
@@ -59,18 +70,18 @@ export class AgendaService {
   }
 
   /** O que impede de salvar (lista vazia = pode). */
-  problems(input: AppointmentDraft): AppointmentProblem[] {
-    return appointmentProblems(input, this.clock.now());
+  problems(input: AppointmentWhenDraft): AppointmentFormProblem[] {
+    return appointmentFormProblems(input, this.clock.now());
   }
 
   add(elderId: ID, input: AppointmentInput): CareAppointment {
     this.ownership.assertElder(elderId);
-    this.assertValid(input);
+    this.assertValid(input, null);
     const place = input.place.trim();
     return this.db.careAppointments.create({
       elderId,
       title: input.title.trim(),
-      at: appointmentInstant(input.date, input.time),
+      at: this.instantOf(input),
       kind: input.kind,
       reminder: input.reminder,
       ...(place ? { place } : {}),
@@ -81,11 +92,11 @@ export class AgendaService {
   update(id: ID, input: AppointmentInput): { before: CareAppointment; after: CareAppointment } {
     this.ownership.assertAppointment(id);
     const before = this.db.careAppointments.require(id);
-    this.assertValid(input);
+    this.assertValid(input, before.kind);
     const place = input.place.trim();
     const after = this.db.careAppointments.update(id, {
       title: input.title.trim(),
-      at: appointmentInstant(input.date, input.time),
+      at: this.instantOf(input),
       kind: input.kind,
       reminder: input.reminder,
       place: place ? place : undefined,
@@ -93,13 +104,13 @@ export class AgendaService {
     return { before, after };
   }
 
-  /** "Lembrar de mim" ligado ou desligado, sem confirmação (é reversível). */
+  /** "Receber lembrete" ligado ou desligado, sem confirmação (é reversível). */
   setReminder(id: ID, reminder: boolean): CareAppointment {
     this.ownership.assertAppointment(id);
     return this.db.careAppointments.update(id, { reminder });
   }
 
-  /** Tira da agenda. Devolve o registro removido para o "Desfazer". */
+  /** Exclui da agenda. Devolve o registro removido para o "Desfazer". */
   remove(id: ID): CareAppointment {
     this.ownership.assertAppointment(id);
     const removed = this.db.careAppointments.require(id);
@@ -107,9 +118,9 @@ export class AgendaService {
     return removed;
   }
 
-  /** Volta o que foi tirado (ou o horário de antes de uma remarcação), com o mesmo id. */
+  /** Volta o que foi excluído (ou o horário de antes de uma remarcação), com o mesmo id. */
   restore(record: CareAppointment): CareAppointment {
-    // O registro tirado da agenda já não existe: o "Desfazer" só confere a pessoa idosa. Se ele existe (remarcação
+    // O registro excluído já não existe: o "Desfazer" só confere a pessoa idosa. Se ele existe (remarcação
     // desfeita), tem de ser de quem está na sessão também.
     const existing = this.db.careAppointments.get(record.id);
     this.ownership.assertElder(record.elderId);
@@ -124,10 +135,25 @@ export class AgendaService {
     return this.db.careAppointments.create(rest);
   }
 
-  private assertValid(input: AppointmentInput): void {
-    const problems = this.problems(input);
+  private instantOf(input: AppointmentInput): CareAppointment['at'] {
+    const at = whenToInstant(input.when);
+    if (!at) {
+      throw new AgendaError('O compromisso não foi salvo: confira o dia e a hora.', ['when_invalid']);
+    }
+    return at;
+  }
+
+  /**
+   * Confere o formulário e o plano. `keptKind` é o tipo que o compromisso JÁ tem (ao remarcar): mantê-lo sempre vale; um
+   * tipo novo precisa ser um dos que o plano pode escolher.
+   */
+  private assertValid(input: AppointmentInput, keptKind: AppointmentKind | null): void {
+    const problems: AgendaProblem[] = this.problems(input);
+    if (input.kind !== keptKind && !canUseAppointmentKind(this.ctx.planId(), input.kind)) {
+      problems.push('kind_not_allowed');
+    }
     if (problems.length > 0) {
-      throw new AgendaError('Não foi possível salvar o compromisso.', problems);
+      throw new AgendaError('O compromisso não foi salvo: confira os campos.', problems);
     }
   }
 }

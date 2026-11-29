@@ -12,6 +12,7 @@ import { IconComponent } from '../../../../shared/ui/display/icon.component';
 import { CheckboxComponent } from '../../../../shared/ui/forms/checkbox.component';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
 import { CHANNELS_NOTICE } from '../../state/nexus-contact';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgPageHeaderComponent } from '../../ui/cg-page-header.component';
 import { CgSheetComponent } from '../../ui/cg-sheet.component';
@@ -52,7 +53,7 @@ import {
  */
 @Component({
   selector: 'app-cg-plan-page',
-  imports: [CheckboxComponent, CgNoteComponent, CgPageHeaderComponent, CgSheetComponent, IconComponent, PlanBoardComponent],
+  imports: [CheckboxComponent, CgFieldErrorComponent, CgNoteComponent, CgPageHeaderComponent, CgSheetComponent, IconComponent, PlanBoardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -192,7 +193,7 @@ import {
     }
 
     @if (copy(); as c) {
-      <app-cg-sheet [heading]="c.heading" [(open)]="sheetOpen">
+      <app-cg-sheet [heading]="c.heading" [tone]="c.kind === 'cancel' ? 'danger' : 'default'" initialFocus="safe-action" [(open)]="sheetOpen">
         <div class="nx-effect cg-stack cg-stack--tight" data-role="effect">
           @for (line of c.lines; track line) {
             <p>{{ line }}</p>
@@ -207,12 +208,12 @@ import {
             <p class="nx-effect__notice">{{ channelsNotice }}</p>
             <app-checkbox [checked]="accepted()" (checkedChange)="onAccept($event)" data-role="accept">Li e entendi</app-checkbox>
             @if (acceptError()) {
-              <app-cg-note variant="error" data-role="accept-error">Marque que você leu o aviso para continuar.</app-cg-note>
+              <app-cg-field-error data-role="accept-error">Marque a caixa para confirmar que você leu o aviso.</app-cg-field-error>
             }
           </div>
         }
         @if (failure(); as error) {
-          <app-cg-note variant="error" data-role="failure">{{ error }}</app-cg-note>
+          <app-cg-note cgSheetStatus variant="error" compact data-role="failure">{{ error }}</app-cg-note>
         }
         <ng-container cgSheetActions>
           <button
@@ -225,7 +226,7 @@ import {
           >
             {{ c.actionLabel }}
           </button>
-          <button type="button" class="cg-link-btn" data-role="back" (click)="sheetOpen.set(false)">Voltar</button>
+          <button type="button" class="cg-link-btn" data-role="back" (click)="sheetOpen.set(false)">Manter meu plano</button>
         </ng-container>
       </app-cg-sheet>
     }

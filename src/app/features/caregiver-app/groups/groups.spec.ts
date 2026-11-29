@@ -169,10 +169,10 @@ describe('Área groups (Encontros)', () => {
       expect(app.root.querySelector('main h1')?.textContent?.trim()).toBe('Encontros');
     });
 
-    it('encontro em rascunho, cancelado, inexistente ou de terapia em grupo para o Essencial: "Não encontramos este encontro."', async () => {
+    it('encontro em rascunho, cancelado, inexistente ou de terapia em grupo para o Essencial: "Este encontro não foi encontrado."', async () => {
       for (const [who, id] of [['cg_0001', 'act_0007'], ['cg_0001', 'act_0006'], ['cg_0001', 'nao-existe'], ['cg_0002', 'act_0008']] as const) {
         const app = await bootCaregiverApp(who, { url: detail(id) });
-        expect(mainText(app)).toContain('Não encontramos este encontro.');
+        expect(mainText(app)).toContain('Este encontro não foi encontrado.');
         expect(app.root.querySelector('main h1')?.textContent?.trim()).toBe('Encontros');
         TestBed.resetTestingModule();
       }
@@ -238,7 +238,7 @@ describe('Área groups (Encontros)', () => {
       expect(openSheet(app)?.querySelector('.cg-sheet__title')?.textContent?.trim()).toBe('Contrato de sigilo do grupo');
       expect(sheetText(app)).toContain('Incluída no seu plano.');
       await click(app, openSheet(app)?.querySelector('[data-role="confirm-join"]'));
-      expect(sheetText(app)).toContain('Marque que você leu o contrato de sigilo para entrar.');
+      expect(sheetText(app)).toContain('Marque a caixa para confirmar que você leu o contrato de sigilo.');
       expect(app.db.activityEnrollments.count((e) => e.activityId === 'act_0009' && e.caregiverId === 'cg_0001')).toBe(0);
     });
 

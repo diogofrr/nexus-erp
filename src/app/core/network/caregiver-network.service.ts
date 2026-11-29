@@ -280,7 +280,7 @@ export class CaregiverNetworkService {
     }
     const caregiver = this.db.caregivers.get(caregiverId);
     if (!caregiver || caregiver.status === 'closed') {
-      return fail('Entre no aplicativo para pedir um serviço.');
+      return fail('Entre no aplicativo para solicitar um serviço.');
     }
     if (!this.hasNetwork(caregiverId)) {
       return fail(NETWORK_PLAN_BLOCKED);
@@ -288,19 +288,19 @@ export class CaregiverNetworkService {
     const provider = this.db.providers.get(input.providerId);
     const problem = serviceRequestProblem(provider, input.need, input.modality);
     if (problem === 'no_provider' || problem === 'not_searchable' || !provider) {
-      return fail('Não encontramos este profissional.');
+      return fail('Este profissional não foi encontrado.');
     }
     if (!providerAcceptsAppRequests(provider)) {
-      return fail('No momento não é possível pedir este profissional pelo app. A equipe pode ajudar.');
+      return fail('No momento, não é possível solicitar este profissional pelo aplicativo. A nossa equipe pode ajudar.');
     }
     if (problem === 'no_need') {
-      return fail('Conte em uma frase o que você precisa.', 'need');
+      return fail('Descreva, em uma frase, o que você precisa.', 'need');
     }
     if (isTooLong(input.need, FREE_TEXT_MAX_CHARS)) {
       return fail(tooLongText(FREE_TEXT_MAX_CHARS), 'need');
     }
     if (!input.modality) {
-      return fail('Escolha onde você quer ser atendido.', 'modality');
+      return fail('Escolha onde será o atendimento.', 'modality');
     }
     if (problem === 'home_not_offered') {
       return fail('Este profissional não atende em casa. Escolha o atendimento no local do profissional.', 'modality');
@@ -325,7 +325,7 @@ export class CaregiverNetworkService {
   cancelRequest(caregiverId: ID, requestId: ID): CaregiverResult<ServiceRequest> {
     const request = this.db.serviceRequests.get(requestId);
     if (!request || request.caregiverId !== caregiverId || !this.ownership.ownsCaregiver(caregiverId)) {
-      return fail('Não encontramos este pedido.');
+      return fail('Este pedido não foi encontrado.');
     }
     if (!this.hasNetwork(caregiverId)) {
       return fail(NETWORK_PLAN_BLOCKED);
@@ -348,23 +348,23 @@ export class CaregiverNetworkService {
   evaluate(caregiverId: ID, requestId: ID, input: EvaluationInput): CaregiverResult<OwnEvaluationView> {
     const request = this.db.serviceRequests.get(requestId);
     if (!request || request.caregiverId !== caregiverId || !this.ownership.ownsCaregiver(caregiverId)) {
-      return fail('Não encontramos este serviço.');
+      return fail('Este serviço não foi encontrado.');
     }
     if (!this.hasNetwork(caregiverId)) {
       return fail(NETWORK_PLAN_BLOCKED);
     }
     const problem = evaluationProblem(request, input.technical, input.punctuality);
     if (problem === 'bad_technical') {
-      return fail('Escolha a nota do serviço.', 'technical');
+      return fail('Escolha uma nota de 1 a 5 para a qualidade do serviço.', 'technical');
     }
     if (problem === 'bad_punctuality') {
-      return fail('Escolha a nota da pontualidade e do atendimento.', 'punctuality');
+      return fail('Escolha uma nota de 1 a 5 para a pontualidade e o atendimento.', 'punctuality');
     }
     if (problem === 'already_evaluated') {
       return fail('Este serviço já foi avaliado. Você pode corrigir a avaliação em até 7 dias.');
     }
     if (problem === 'not_completed') {
-      return fail('Só dá para avaliar um serviço concluído.');
+      return fail('Só é possível avaliar um serviço concluído.');
     }
     if (isTooLong(input.comment ?? '', FREE_TEXT_MAX_CHARS)) {
       return fail(tooLongText(FREE_TEXT_MAX_CHARS));
@@ -392,7 +392,7 @@ export class CaregiverNetworkService {
     const request = this.db.serviceRequests.get(requestId);
     const evaluation = request?.evaluationId ? this.db.providerEvaluations.get(request.evaluationId) : undefined;
     if (!request || request.caregiverId !== caregiverId || !evaluation || !this.ownership.ownsCaregiver(caregiverId)) {
-      return fail('Não encontramos esta avaliação.');
+      return fail('Esta avaliação não foi encontrada.');
     }
     if (!this.hasNetwork(caregiverId)) {
       return fail(NETWORK_PLAN_BLOCKED);
@@ -403,10 +403,10 @@ export class CaregiverNetworkService {
     // Reaproveita a conferência das notas: como já foi avaliado, só as duas primeiras respostas interessam aqui.
     const problem = evaluationProblem({ status: 'completed' }, input.technical, input.punctuality);
     if (problem === 'bad_technical') {
-      return fail('Escolha a nota do serviço.', 'technical');
+      return fail('Escolha uma nota de 1 a 5 para a qualidade do serviço.', 'technical');
     }
     if (problem === 'bad_punctuality') {
-      return fail('Escolha a nota da pontualidade e do atendimento.', 'punctuality');
+      return fail('Escolha uma nota de 1 a 5 para a pontualidade e o atendimento.', 'punctuality');
     }
     if (isTooLong(input.comment ?? '', FREE_TEXT_MAX_CHARS)) {
       return fail(tooLongText(FREE_TEXT_MAX_CHARS));

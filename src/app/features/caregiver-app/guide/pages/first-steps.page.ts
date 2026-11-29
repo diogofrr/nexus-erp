@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IconComponent } from '../../../../shared/ui/display/icon.component';
+import { CaregiverContextService } from '../../state/caregiver-context.service';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgProgressRingComponent } from '../../ui/cg-progress-ring.component';
-import { GUIDE_PHASE_TITLES, GUIDE_STEPS, GuidePhase, GuideStep } from '../state/guide-content';
+import { GUIDE_PHASE_TITLES, GUIDE_STEPS, GuidePhase, GuideStep, guideStepFor } from '../state/guide-content';
 import { GuideProgressService } from '../state/guide-progress.service';
 
 /**
@@ -166,12 +167,20 @@ export class GuideFirstStepsPage {
   protected readonly phases: readonly GuidePhase[] = ['first_days', 'first_weeks'];
   protected readonly phaseTitles = GUIDE_PHASE_TITLES;
 
+  private readonly ctx = inject(CaregiverContextService);
+
+  /**
+   * Os passos como esta pessoa os vê (`guideStepFor`): a linha e o link da Rede da Nexus só existem para quem tem a Rede.
+   * No plano Livre o passo da rede de apoio fica com a UBS e o CRAS; o total de passos e o progresso não mudam (AC-R27-126).
+   */
+  private readonly steps = computed(() => GUIDE_STEPS.map((step) => guideStepFor(step, (feature) => this.ctx.canUse(feature))));
+
   protected stepsOf(phase: GuidePhase): GuideStep[] {
-    return GUIDE_STEPS.filter((s) => s.phase === phase);
+    return this.steps().filter((s) => s.phase === phase);
   }
 
   /** Número do passo no guia inteiro (1 a 9), para a ordem continuar de uma fase para a outra. */
   protected numberOf(step: GuideStep): number {
-    return GUIDE_STEPS.indexOf(step) + 1;
+    return GUIDE_STEPS.findIndex((s) => s.id === step.id) + 1;
   }
 }

@@ -4,7 +4,7 @@ import { ID } from '../models';
 import { CaregiverSessionStore } from './caregiver-session.store';
 
 /** Frase para a tela quando o registro não é de quem está na sessão (a mesma de "não existe": não revela nada). */
-export const NOT_OWNER_TEXT = 'Não encontramos este registro na sua conta.';
+export const NOT_OWNER_TEXT = 'Este registro não foi encontrado na sua conta.';
 
 /** O registro é de outro cuidador: a gravação (ou a leitura) foi recusada na borda do serviço. */
 export class CaregiverOwnershipError extends Error {

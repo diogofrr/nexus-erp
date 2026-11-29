@@ -61,8 +61,8 @@ const text = (el: Element | null | undefined): string => (el?.textContent ?? '')
     <app-cg-illustration id="ill-lg" name="day" size="lg" tone="light" />
     <app-cg-icon-badge id="badge-sm" icon="pill" size="sm" />
     <app-cg-icon-badge id="badge-solid" icon="heart" size="xl" solid accent="cuidar" />
-    <app-cg-progress-ring id="ring-half" [value]="2" [max]="4" label="dados" />
-    <app-cg-progress-ring id="ring-full" [value]="4" [max]="4" size="md" label="dados" />
+    <app-cg-progress-ring id="ring-half" [value]="2" [max]="4" label="administrados" />
+    <app-cg-progress-ring id="ring-full" [value]="4" [max]="4" size="md" label="administrados" />
     <app-cg-progress-ring id="ring-zero" [value]="0" [max]="0" size="sm" />
     <app-cg-empty id="empty-default" title="Nada por aqui" text="Volte depois." />
     <app-cg-empty id="empty-h2" illustration="medicine" headingLevel="2" title="Sem remédios">
@@ -164,11 +164,11 @@ describe('Vida visual: o kit novo (docs/17-vida-kit.md)', () => {
   });
 
   describe('app-cg-progress-ring', () => {
-    it('diz "2 de 4 dados" para o leitor de tela e mostra o número; o traço cobre metade do anel', () => {
+    it('diz "2 de 4 administrados" para o leitor de tela e mostra o número; o traço cobre metade do anel', () => {
       const f = mountVida();
       const ring = q(f, '#ring-half');
       expect(ring?.getAttribute('role')).toBe('img');
-      expect(ring?.getAttribute('aria-label')).toBe('2 de 4 dados');
+      expect(ring?.getAttribute('aria-label')).toBe('2 de 4 administrados');
       expect(text(ring?.querySelector('.cg-ring__value'))).toBe('2');
       expect(text(ring?.querySelector('.cg-ring__of'))).toBe('de 4');
       const bar = ring?.querySelector('.cg-ring__bar');
@@ -322,17 +322,18 @@ describe('Vida visual: o kit novo (docs/17-vida-kit.md)', () => {
       expect(root(f).querySelector('.cg-mood__option.is-selected')?.getAttribute('data-value')).toBe('4');
     });
 
-    it('a dose dada mostra o check desenhado; a que falta mostra o comprimido', () => {
+    it('a dose administrada mostra o visto desenhado na caixa; o emblema continua sendo o comprimido nas duas', () => {
       const f = mountVida();
       const doses = Array.from(root(f).querySelectorAll('.cg-dose'));
       const given = doses.find((d) => d.classList.contains('is-given'));
       const pending = doses.find((d) => !d.classList.contains('is-given'));
-      expect(given?.querySelector('.cg-dose__check path')?.getAttribute('pathLength')).toBe('1');
-      expect(given?.querySelector('.cg-dose__check')?.getAttribute('aria-hidden')).toBe('true');
-      expect(pending?.querySelector('.cg-dose__check')).toBeNull();
+      expect(given?.querySelector('.cg-dose__box .cg-dose__tick path')?.getAttribute('pathLength')).toBe('1');
+      expect(given?.querySelector('.cg-dose__box')?.getAttribute('aria-hidden')).toBe('true');
+      expect(pending?.querySelector('.cg-dose__tick')).toBeNull();
       expect(pending?.querySelector('.cg-dose__icon svg.icon')).not.toBeNull();
-      // Ao abrir a tela o check já vem pronto: sem a animação de "acabou de marcar".
-      expect(given?.querySelector('.cg-dose__icon')?.classList.contains('is-popping')).toBe(false);
+      expect(given?.querySelector('.cg-dose__icon svg.icon')).not.toBeNull();
+      // Ao abrir a tela o visto já vem pronto: sem a animação de "acabou de marcar".
+      expect(given?.querySelector('.cg-dose__box')?.classList.contains('is-popping')).toBe(false);
     });
   });
 
@@ -401,7 +402,7 @@ describe('Vida visual: as telas', () => {
     const app = await bootCaregiverApp('cg_0001', { url: '/cuidador/hoje' });
     await settleCaregiver(app.fixture);
     expect(app.root.querySelector('main app-cg-hero [data-illustration="day"]')).not.toBeNull();
-    expect(app.root.querySelector('[data-role="meds"] app-cg-progress-ring')?.getAttribute('aria-label')).toBe('2 de 4 dados');
+    expect(app.root.querySelector('[data-role="meds"] app-cg-progress-ring')?.getAttribute('aria-label')).toBe('2 de 4 administrados');
     expect(text(app.root.querySelector('app-cg-card a.cg-card--link .cg-bignum'))).toMatch(/^\d{2}:\d{2}$/);
   });
 
@@ -460,7 +461,7 @@ describe('Vida visual: as telas', () => {
     const meds = await bootCaregiverApp('cg_0001', { url: '/cuidador/rotina/remedios' });
     await settleCaregiver(meds.fixture);
     expect(meds.root.querySelector('main app-cg-hero [data-illustration="medicine"]')).not.toBeNull();
-    expect(meds.root.querySelector('.routine-progress app-cg-progress-ring')?.getAttribute('aria-label')).toBe('2 de 4 dados');
+    expect(meds.root.querySelector('.routine-progress app-cg-progress-ring')?.getAttribute('aria-label')).toBe('2 de 4 administrados');
   });
 
   it('a Entrada mostra o desenho grande no painel azul e avatares coloridos para as pessoas de exemplo', async () => {

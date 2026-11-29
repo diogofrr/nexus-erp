@@ -78,27 +78,27 @@ describe('QAC: persistência e robustez', () => {
   });
 
   // QAC-010 (corrigido no Fix B): o shell do cuidador mostra uma faixa calma quando o navegador não guarda (a mesma fonte da
-  // equipe, `StorageService.notices`), e o aviso do "Dei" não diz só "anotado". Antes era `it.fails`.
-  it('QAC-010: com o armazenamento do navegador cheio, o cuidador é avisado de que o "Dei" não foi guardado', async () => {
+  // equipe, `StorageService.notices`), e o aviso da dose não diz só "registrado". Antes era `it.fails`.
+  it('QAC-010 e AC-R27-20: com o armazenamento do navegador cheio, o cuidador é avisado de que a marcação "Administrado" não foi guardada', async () => {
     const app = await bootCaregiverApp(ANA, { url: '/cuidador/rotina/remedios' });
     app.local.failOnSet = true;
-    const dei = Array.from(app.root.querySelectorAll<HTMLElement>('main button')).find((b) => (b.textContent ?? '').trim() === 'Dei');
-    expect(dei).toBeDefined();
-    dei!.click();
+    const pending = Array.from(app.root.querySelectorAll<HTMLInputElement>('main input.cg-dose__input')).find((b) => !b.checked);
+    expect(pending).toBeDefined();
+    pending!.click();
     await settleCaregiver(app.fixture);
     const text = (app.root.textContent ?? '').replace(/\s+/g, ' ');
-    expect(text).toContain('Dado às');
+    expect(text).toMatch(/Administrado às \d{2}:\d{2}/);
     // A marcação existe só em memória (o armazenamento recusou a gravação)...
     const key = [...app.local.data.keys()].find((k) => k.endsWith(':doseChecks'));
     const stored = JSON.parse(key ? (app.local.data.get(key) ?? '[]') : '[]') as unknown[];
     expect(stored.length).toBeLessThan(app.db.doseChecks.count());
     // ...e a tela precisa dizer isso em algum lugar.
-    expect(text).toMatch(/espaço de armazenamento|não foi guardad|não ficou guardad|só ficam em memória|não está guardando/i);
-    // A faixa calma do shell e o aviso rápido do "Dei" dizem o que fazer e que a marca não foi guardada.
+    expect(text).toMatch(/espaço de armazenamento|não foi possível guardar|não foi guardad|não ficou guardad|só ficam em memória|não está guardando/i);
+    // A faixa calma do shell e o aviso rápido da dose dizem o que fazer e que o registro não foi guardado.
     expect((app.root.querySelector('[data-role="storage-note"]')?.textContent ?? '').trim()).toBe(
       'O navegador não está guardando o que você faz. Libere espaço ou o armazenamento do site e recarregue.',
     );
-    expect(text).toContain('mas não foi guardado');
+    expect(text).toContain('mas não foi possível guardar: o navegador está sem espaço. Ao recarregar a página, este registro será perdido.');
   });
 
   it('QAC-010: com o armazenamento bloqueado desde o começo a faixa já está no alto; com o armazenamento normal ela não aparece', async () => {
@@ -112,7 +112,8 @@ describe('QAC: persistência e robustez', () => {
   it('armazenamento do navegador bloqueado desde o começo: o app do cuidador abre e funciona em memória', async () => {
     const app = await bootCaregiverApp(ANA, { url: '/cuidador/hoje', noStorage: true });
     expect(app.root.querySelector('main h1')?.textContent).toContain('Ana');
-    expect(app.root.textContent).toContain('Dei');
+    expect(app.root.querySelectorAll('main input.cg-dose__input').length).toBeGreaterThan(0);
+    expect(app.root.textContent).toContain('Administrado');
   });
 });
 
@@ -155,6 +156,6 @@ describe('QAC: cadastro de quem é novo e o que a equipe vê', () => {
     expect(first.caregiver.preferredChannel).toBe('app');
     expect(db.caregivers.require(first.caregiverId).whatsapp).toBe('(34) 90000-0001');
     TestBed.inject(CaregiverSessionService).signOut();
-    expect(() => signup.create({ ...base, whatsapp: '', choices: {} }, '2026-11-04T12:00:00-03:00')).toThrow('Já existe um cuidador com este CPF fictício.');
+    expect(() => signup.create({ ...base, whatsapp: '', choices: {} }, '2026-11-04T12:00:00-03:00')).toThrow('Já existe uma conta com este CPF fictício. Gere outro.');
   });
 });

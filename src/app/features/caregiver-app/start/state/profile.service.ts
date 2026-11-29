@@ -7,6 +7,7 @@ import type { Channel, Dependency, ID, Relationship } from '../../../../core/mod
 import { ConsentService } from '../../../../core/privacy/consent.service';
 import { whatsappChannelNeedsConsent } from '../../../../core/rules/lgpd';
 import { INVALID_DATE_TEXT, NAME_MAX_CHARS, isTooLong, tooLongText } from '../../../../core/rules/text-limits';
+import { BIRTH_FUTURE_TEXT } from './start-fields';
 import {
   validateAdult,
   validateDailyCareHours,
@@ -82,14 +83,16 @@ export class ProfileService {
     if (!adult.valid) {
       throw new ProfileError(
         adult.code === 'minor'
-          ? 'Você precisa ter 18 anos ou mais.'
+          ? 'Para criar a conta, é necessário ter 18 anos ou mais.'
           : adult.code === 'birth_invalid'
             ? INVALID_DATE_TEXT
-            : adult.message,
+            : adult.code === 'birth_future'
+              ? BIRTH_FUTURE_TEXT
+              : adult.message,
       );
     }
     if (!validateFictitiousPhone(fields.phone).valid) {
-      throw new ProfileError('O telefone deve ter o formato (34) 90000-0000.');
+      throw new ProfileError('Informe o telefone com o DDD, por exemplo (34) 90000-0000.');
     }
     if (!validateFictitiousEmail(fields.email.trim()).valid) {
       throw new ProfileError('Use um e-mail que termine em @exemplo.com.br.');
@@ -123,7 +126,7 @@ export class ProfileService {
     const caregiver = this.db.caregivers.require(caregiverId);
     const elder = this.db.elders.find((e) => e.caregiverId === caregiverId);
     if (!elder) {
-      throw new ProfileError('Não encontramos a pessoa que você cuida.');
+      throw new ProfileError('O cadastro da pessoa que você cuida não foi encontrado. Fale conosco.');
     }
     if (fields.fullName.trim().length < 3) {
       throw new ProfileError('Informe o nome da pessoa.');
@@ -135,7 +138,7 @@ export class ProfileService {
       throw new ProfileError(INVALID_DATE_TEXT);
     }
     if (fields.birthDate > this.clock.today()) {
-      throw new ProfileError('A data de nascimento dela não pode ser no futuro.');
+      throw new ProfileError(BIRTH_FUTURE_TEXT);
     }
     const name = fields.fullName.trim();
     const changed =
@@ -155,7 +158,7 @@ export class ProfileService {
     this.ownership.assertCaregiver(caregiverId);
     const current = this.db.caregivers.require(caregiverId);
     if (!validateDailyCareHours(fields.hours).valid) {
-      throw new ProfileError('As horas por dia devem ser de 0 a 24.');
+      throw new ProfileError('Informe um número de horas de 0 a 24.');
     }
     const whatsapp = fields.whatsapp.trim();
     if (fields.channel === 'whatsapp') {
@@ -163,7 +166,7 @@ export class ProfileService {
         throw new ProfileError('Informe o número do WhatsApp.');
       }
       if (!validateFictitiousPhone(whatsapp).valid) {
-        throw new ProfileError('O telefone deve ter o formato (34) 90000-0000.');
+        throw new ProfileError('Informe o telefone com o DDD, por exemplo (34) 90000-0000.');
       }
     }
     // Escolher o WhatsApp sem a autorização é recusado. Cadastro antigo que já estava com o WhatsApp (dado de antes desta

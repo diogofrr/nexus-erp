@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DoseCheckService } from '../../../core/care/dose-check.service';
+import { StorageStatusService } from '../state/storage-status.service';
 import { toDayNumber } from '../../../core/clock/date-utils';
 import { activityName } from '../../../core/rules/activity-labels';
 import { ToastService } from '../../../shared/ui/overlay/toast.service';
@@ -226,66 +228,134 @@ describe('Hoje (UX C4)', () => {
   });
 
   describe('AC-CG-46 a 49: remédios de hoje', () => {
-    it('mostra "2 de 4 dados" e as 4 linhas de Ana, sem "Ver todos"', async () => {
+    const boxes = (): HTMLInputElement[] => all<HTMLInputElement>('app-cg-dose input.cg-dose__input');
+    const ring = (): string | null | undefined => q('[data-role="meds"] app-cg-progress-ring')?.getAttribute('aria-label');
+
+    it('AC-R27-09 e 17: mostra "2 de 4 administrados" e as 4 linhas de Ana, cada uma com a caixa "Administrado"; sem "Ver todos"', async () => {
       await open('cg_0001');
-      expect(q('[data-role="meds"] app-cg-progress-ring')?.getAttribute('aria-label')).toBe('2 de 4 dados');
+      expect(ring()).toBe('2 de 4 administrados');
       expect(all('app-cg-dose')).toHaveLength(4);
       expect(buttonByText('Ver todos (4)')).toBeUndefined();
       expect(all('.cg-dose.is-given')).toHaveLength(2);
+      // Uma caixa nativa por dose, com o rótulo visível "Administrado" e o remédio, a dose e a hora no nome acessível.
+      expect(boxes()).toHaveLength(4);
+      boxes().forEach((input) => {
+        expect(input.type).toBe('checkbox');
+        expect(input.getAttribute('aria-label')).toMatch(/^Administrado: .+, das \d{2}:\d{2}$/);
+        expect(text(input.closest('label')?.querySelector('.cg-dose__label'))).toMatch(/^Administrado/);
+      });
+      expect(boxes().filter((b) => b.checked)).toHaveLength(2);
+      // AC-R27-10: não existe "Dei" em texto, botão nem rótulo acessível de Hoje.
+      const labels = all('[aria-label]').map((el) => el.getAttribute('aria-label') ?? '');
+      expect([text(q('main')), ...labels].some((value) => /\bDei\b|\bDado às\b/.test(value))).toBe(false);
+      expect(all('app-cg-dose button')).toHaveLength(0);
     });
 
-    it('um toque em "Dei" marca a dose, a linha fica no lugar e a faixa dura 8 s com "Desfazer"', async () => {
+    it('AC-R27-12: marcar a caixa grava a tomada com a hora de agora, a linha fica no lugar, o anel soma 1 e o aviso dura 8 s com "Desfazer"', async () => {
       await open('cg_0001', { time: '12:05' });
       const before = all('app-cg-dose').map((d) => text(d.querySelector('.cg-dose__name')));
-      const dei = all<HTMLButtonElement>('app-cg-dose button').find((b) => b.getAttribute('aria-label')?.startsWith('Dei o '));
-      expect(dei).toBeDefined();
+      const pending = boxes().find((b) => !b.checked);
+      expect(pending).toBeDefined();
+      const name = text(pending?.closest('.cg-dose')?.querySelector('.cg-dose__name'));
       const countBefore = app.db.doseChecks.size();
-      await click(dei);
+      await click(pending);
       expect(app.db.doseChecks.size()).toBe(countBefore + 1);
       const check = app.db.doseChecks.list()[app.db.doseChecks.size() - 1];
       expect(check?.medicationId).toBeTruthy();
       expect(check?.date).toBe('2026-11-04');
       expect(check?.givenAt).toBe('2026-11-04T12:05:00-03:00');
-      expect(q('[data-role="meds"] app-cg-progress-ring')?.getAttribute('aria-label')).toBe('3 de 4 dados');
+      expect(ring()).toBe('3 de 4 administrados');
       expect(all('.cg-dose.is-given')).toHaveLength(3);
       expect(all('app-cg-dose').map((d) => text(d.querySelector('.cg-dose__name')))).toEqual(before);
-      expect(text(q('.cg-dose.is-given'))).toContain('Dado às');
+      // A linha marcada: o visto na caixa e "Administrado às 12:05" (nunca só cor).
+      const row = pending?.closest('.cg-dose');
+      expect(text(row?.querySelector('.cg-dose__label'))).toBe('Administrado às 12:05');
+      expect(row?.querySelector('.cg-dose__tick')).not.toBeNull();
+      expect(pending?.checked).toBe(true);
       const toast = TestBed.inject(ToastService).toasts()[0];
-      expect(toast?.message).toBe('Anotado às 12:05.');
+      expect(toast?.message).toBe(`Registrado às 12:05: ${name}.`);
       expect(toast?.action?.label).toBe('Desfazer');
+      expect(toast?.durationMs).toBe(8000);
+      // AC-R27-22: a ação "Desfazer" do aviso rápido tem o mesmo efeito de desmarcar a caixa.
+      toast?.action?.run();
+      await flush();
+      expect(app.db.doseChecks.size()).toBe(countBefore);
+      expect(ring()).toBe('2 de 4 administrados');
+      expect(pending?.checked).toBe(false);
+    });
+
+    it('AC-R27-13: desmarcar apaga a tomada sem pedir confirmação, a linha volta ao estado anterior e o anel subtrai 1; não há link "Desfazer" na linha', async () => {
+      await open('cg_0001');
+      const countBefore = app.db.doseChecks.size();
+      expect(all('app-cg-dose .cg-dose__undo')).toHaveLength(0);
+      const given = boxes().find((b) => b.checked);
+      const row = given?.closest('.cg-dose');
+      await click(given);
+      expect(app.db.doseChecks.size()).toBe(countBefore - 1);
+      expect(ring()).toBe('1 de 4 administrados');
+      expect(app.root.querySelector('dialog[open]')).toBeNull();
+      expect(row?.classList.contains('is-given')).toBe(false);
+      expect(given?.checked).toBe(false);
+      expect(TestBed.inject(ToastService).toasts()[0]?.message).toMatch(/^Registro desfeito: .+ das \d{2}:\d{2}\.$/);
+    });
+
+    it('AC-R27-14: a desmarcação que chega até 1 s depois da marcação é ignorada (toque duplo)', async () => {
+      await open('cg_0001', { time: '12:05' });
+      const pending = boxes().find((b) => !b.checked) as HTMLInputElement;
+      const countBefore = app.db.doseChecks.size();
+      await click(pending);
+      await click(pending);
+      expect(app.db.doseChecks.size()).toBe(countBefore + 1);
+      expect(pending.checked).toBe(true);
+    });
+
+    it('AC-R27-20: com o navegador sem guardar dados, o aviso diz que o registro não foi guardado, em tom de atenção', async () => {
+      await open('cg_0001', { time: '12:05' });
+      vi.spyOn(TestBed.inject(StorageStatusService), 'failing').mockReturnValue(true);
+      await click(boxes().find((b) => !b.checked));
+      const toast = TestBed.inject(ToastService).toasts()[0];
+      expect(toast?.message).toBe(
+        'Registrado às 12:05, mas não foi possível guardar: o navegador está sem espaço. Ao recarregar a página, este registro será perdido.',
+      );
+      expect(toast?.tone).toBe('attention');
+      vi.restoreAllMocks();
+    });
+
+    it('AC-R27-161 e 162: se a gravação falhar, a caixa continua vazia e o aviso rápido de erro traz a frase única, por 8 s, sem a mensagem crua', async () => {
+      await open('cg_0001', { time: '12:05' });
+      const boom = vi.spyOn(TestBed.inject(DoseCheckService), 'mark').mockImplementation(() => {
+        throw new RangeError('quota exceeded 0x80');
+      });
+      const pending = boxes().find((b) => !b.checked) as HTMLInputElement;
+      await click(pending);
+      boom.mockRestore();
+      expect(pending.checked).toBe(false);
+      const toast = TestBed.inject(ToastService).toasts()[0];
+      expect(toast?.message).toBe('Não foi possível registrar. Tente novamente. Se o problema continuar, fale conosco.');
+      expect(toast?.tone).toBe('danger');
       expect(toast?.durationMs).toBe(8000);
     });
 
-    it('"Desfazer" remove a marcação, sem diálogo de confirmação', async () => {
-      await open('cg_0001');
-      const countBefore = app.db.doseChecks.size();
-      const undo = all<HTMLButtonElement>('app-cg-dose button').find((b) => b.getAttribute('aria-label')?.startsWith('Desfazer'));
-      await click(undo);
-      expect(app.db.doseChecks.size()).toBe(countBefore - 1);
-      expect(q('[data-role="meds"] app-cg-progress-ring')?.getAttribute('aria-label')).toBe('1 de 4 dados');
-      expect(app.root.querySelector('dialog[open]')).toBeNull();
-    });
-
-    it('a dose cujo horário passou fica em âmbar suave, com relógio, e "Dei" continua disponível', async () => {
+    it('AC-R27-15: a dose cujo horário passou fica em âmbar suave, com relógio e texto próprio, e a caixa continua disponível', async () => {
       await open('cg_0001', { time: '12:10' });
       const late = q('.cg-dose.is-late');
       expect(late).not.toBeNull();
       // CXC-005: texto neutro, sem a palavra "passou".
-      expect(text(late)).toContain('Ainda não anotado');
+      expect(text(late)).toContain('Ainda não registrado');
       expect(text(late)).not.toMatch(/passou/i);
-      expect(late?.querySelector('svg')).not.toBeNull();
-      expect(late?.querySelector('button.btn')).not.toBeNull();
+      expect(late?.querySelector('.cg-dose__state svg')).not.toBeNull();
+      expect(late?.querySelector<HTMLInputElement>('input.cg-dose__input')?.checked).toBe(false);
       expect(all('.cg-dose.is-late .cg-dose__state--late')).toHaveLength(1);
     });
 
-    it('CXC-005: o que falta aparece primeiro, e a ordem não muda ao marcar "Dei" (sem pulo)', async () => {
+    it('AC-R27-18 (CXC-005): o que falta aparece primeiro, e a ordem não muda ao marcar a caixa (sem pulo)', async () => {
       await open('cg_0001', { time: '12:05' });
-      const rows = (): string[] => all('app-cg-dose .cg-dose').map((d) => (d.classList.contains('is-given') ? 'dado' : 'falta'));
-      expect(rows()).toEqual(['falta', 'falta', 'dado', 'dado']);
+      const rows = (): string[] => all('app-cg-dose .cg-dose').map((d) => (d.classList.contains('is-given') ? 'administrado' : 'falta'));
+      expect(rows()).toEqual(['falta', 'falta', 'administrado', 'administrado']);
       const names = all('app-cg-dose').map((d) => text(d.querySelector('.cg-dose__name')));
-      await click(all<HTMLButtonElement>('app-cg-dose button').find((b) => b.getAttribute('aria-label')?.startsWith('Dei o ')));
-      // A primeira linha agora está dada, mas continua no mesmo lugar.
-      expect(rows()).toEqual(['dado', 'falta', 'dado', 'dado']);
+      await click(boxes().find((b) => !b.checked));
+      // A primeira linha agora está marcada, mas continua no mesmo lugar.
+      expect(rows()).toEqual(['administrado', 'falta', 'administrado', 'administrado']);
       expect(all('app-cg-dose').map((d) => text(d.querySelector('.cg-dose__name')))).toEqual(names);
     });
 
@@ -293,7 +363,7 @@ describe('Hoje (UX C4)', () => {
       await open('cg_0001', { time: '21:00' });
       const pending = all('app-cg-dose .cg-dose:not(.is-given)');
       expect(pending).toHaveLength(2);
-      pending.forEach((row) => expect(text(row)).toContain('Ainda não anotado'));
+      pending.forEach((row) => expect(text(row)).toContain('Ainda não registrado'));
       expect(all('.cg-dose.is-late')).toHaveLength(1);
       expect(all('.cg-dose__state--late')).toHaveLength(1);
     });
@@ -317,12 +387,12 @@ describe('Hoje (UX C4)', () => {
       expect(buttonByText('Cadastrar um remédio')?.getAttribute('href')).toContain('/cuidador/rotina/remedios');
     });
 
-    it('remédios cadastrados, mas nenhum para hoje: "Hoje não há remédios para dar."', async () => {
+    it('remédios cadastrados, mas nenhum para hoje: "Não há remédios previstos para hoje."', async () => {
       await open('cg_0001');
       const elderId = app.context.elderId();
       app.db.medications.updateWhere((m) => m.elderId === elderId, { active: false });
       await flush();
-      expect(text(q('main'))).toContain('Hoje não há remédios para dar.');
+      expect(text(q('main'))).toContain('Não há remédios previstos para hoje.');
     });
 
     it('conta nova sem nada: nota suave com os dois caminhos', async () => {
@@ -410,12 +480,12 @@ describe('Hoje (UX C4)', () => {
   });
 
   describe('AC-CG-52 e 53: "Para você"', () => {
-    it('Rita: o serviço concluído sem avaliação vira "Como foi o atendimento de ...?" com Avaliar', async () => {
+    it('AC-R27-44: Rita: o serviço concluído sem avaliação vira "Avalie o atendimento de ..." com Avaliar', async () => {
       await open('cg_0008');
       const request = app.db.serviceRequests.find((r) => r.caregiverId === 'cg_0008' && r.status === 'completed' && !r.evaluationId);
       const provider = app.db.providers.get(request?.providerId ?? '');
       expect(all('h2').map(text)).toContain('Para você');
-      expect(text(q('main'))).toContain(`Como foi o atendimento de ${provider?.name}?`);
+      expect(text(q('main'))).toContain(`Avalie o atendimento de ${provider?.name}`);
       const avaliar = buttonByText('Avaliar');
       expect(avaliar?.getAttribute('href')).toBe(`/cuidador/rede/pedidos?avaliar=${request?.id}`);
     });
@@ -424,14 +494,14 @@ describe('Hoje (UX C4)', () => {
       await open('cg_0004');
       app.db.serviceRequests.create({ caregiverId: 'cg_0004', providerId: 'prv_01', specialty: 'physiotherapy', need: 'Fisioterapia', modality: 'home', status: 'completed', requestedAt: '2026-11-01T10:00:00-03:00', completedAt: '2026-11-03T16:00:00-03:00' });
       await flush();
-      expect(text(q('main'))).not.toContain('Como foi o atendimento de');
+      expect(text(q('main'))).not.toContain('Avalie o atendimento de');
       expect(buttonByText('Avaliar') ?? null).toBeNull();
       // O mesmo dado, para quem tem a Rede (Maria, Essencial), vira o cartão.
       TestBed.resetTestingModule();
       await open('cg_0002');
       app.db.serviceRequests.create({ caregiverId: 'cg_0002', providerId: 'prv_01', specialty: 'physiotherapy', need: 'Fisioterapia', modality: 'home', status: 'completed', requestedAt: '2026-11-01T10:00:00-03:00', completedAt: '2026-11-03T16:00:00-03:00' });
       await flush();
-      expect(text(q('main'))).toContain('Como foi o atendimento de Dra. Renata Sampaio?');
+      expect(text(q('main'))).toContain('Avalie o atendimento de Dra. Renata Sampaio');
     });
 
     it('depois de avaliado, o cartão some', async () => {
@@ -439,7 +509,7 @@ describe('Hoje (UX C4)', () => {
       const request = app.db.serviceRequests.find((r) => r.caregiverId === 'cg_0008' && r.status === 'completed' && !r.evaluationId);
       app.db.serviceRequests.update(request?.id ?? '', { status: 'evaluated', evaluationId: 'evl_x' });
       await flush();
-      expect(text(q('main'))).not.toContain('Como foi o atendimento de');
+      expect(text(q('main'))).not.toContain('Avalie o atendimento de');
     });
 
     it('Elza (já avaliou): sem "Avaliar"', async () => {
@@ -690,11 +760,46 @@ describe('Hoje (UX C4)', () => {
     expect(text(q('main'))).not.toContain('Você está sem conexão.');
   });
 
-  it('um toque em "Dei" funciona também para quem tem a letra Bem grande e o texto não é cortado', async () => {
+  it('a caixa "Administrado" existe também para quem tem a letra Bem grande', async () => {
     await open('cg_0001');
     app.context.setFontScale('xlarge');
     await flush();
     expect(q('app-caregiver-shell')?.getAttribute('data-text')).toBe('xlarge');
-    expect(all('.cg-dose button').length).toBeGreaterThan(0);
+    expect(all('.cg-dose input.cg-dose__input').length).toBeGreaterThan(0);
+  });
+
+  describe('AC-R27-148 a 151: o ícone do compromisso no cartão "Próximo compromisso"', () => {
+    const nextIcon = (): string | null | undefined => q('[data-role="next"] .cg-card__badge use')?.getAttribute('href');
+
+    it('o cartão leva o ícone do compromisso (não mais o calendário fixo) e o nome dele para o leitor de tela', async () => {
+      await open('cg_0001');
+      const elderId = app.context.elderId() as string;
+      app.db.careAppointments.removeWhere((a) => a.elderId === elderId);
+      app.db.careSessions.removeWhere((s) => s.caregiverId === 'cg_0001');
+      app.db.activityEnrollments.removeWhere((e) => e.caregiverId === 'cg_0001');
+      app.db.careAppointments.create({ elderId, title: 'Curativo da perna', at: '2026-11-04T15:00:00-03:00', kind: 'nursing', reminder: true });
+      await flush();
+      const card = q('[data-role="next"]');
+      expect(card?.getAttribute('data-kind')).toBe('nursing');
+      expect(nextIcon()).toBe('icons/sprite.svg#i-syringe');
+      expect(text(card)).toContain('Enfermagem: Curativo da perna');
+      expect(text(card?.querySelector('.sr-only'))).toBe('Enfermagem:');
+      // Quando o nome digitado já é o do compromisso, o prefixo não repete.
+      app.db.careAppointments.updateWhere((a) => a.elderId === elderId, { title: 'Enfermagem' });
+      await flush();
+      expect(q('[data-role="next"] .today-when__what .sr-only')).toBeNull();
+    });
+
+    it('AC-R27-151: no plano Livre um compromisso antigo de serviço da rede aparece com o ícone e o nome de "Consulta ou compromisso"; o dado não muda', async () => {
+      await open('cg_0003');
+      const elderId = app.context.elderId() as string;
+      app.db.careAppointments.removeWhere((a) => a.elderId === elderId);
+      const created = app.db.careAppointments.create({ elderId, title: 'Fisioterapia antiga', at: '2026-11-04T15:00:00-03:00', kind: 'physiotherapy', reminder: true });
+      await flush();
+      expect(q('[data-role="next"]')?.getAttribute('data-kind')).toBe('appointment');
+      expect(nextIcon()).toBe('icons/sprite.svg#i-calendar-check');
+      expect(text(q('[data-role="next"]'))).toContain('Consulta ou compromisso: Fisioterapia antiga');
+      expect(app.db.careAppointments.require(created.id).kind).toBe('physiotherapy');
+    });
   });
 });

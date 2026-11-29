@@ -10,7 +10,10 @@ export interface CgNavItem {
   icon: IconName;
 }
 
-/** Os 5 destinos fixos (docs/10-cuidador-contexto.md, "Arquitetura de informação"). Não mude a ordem nem os nomes. */
+/**
+ * Os 5 destinos de quem tem a Rede (docs/10-cuidador-contexto.md, "Arquitetura de informação"). Não mude a ordem nem os
+ * nomes. No plano Livre a Rede não existe e a navegação tem 4 itens: use `cgNavItems(false)` (AC-R27-122).
+ */
 export const CG_NAV_ITEMS: readonly CgNavItem[] = [
   { id: 'hoje', label: 'Hoje', path: '/cuidador/hoje', icon: 'house' },
   { id: 'rotina', label: 'Rotina', path: '/cuidador/rotina', icon: 'calendar-days' },
@@ -19,6 +22,11 @@ export const CG_NAV_ITEMS: readonly CgNavItem[] = [
   { id: 'mais', label: 'Mais', path: '/cuidador/mais', icon: 'ellipsis' },
 ];
 
+/** Os destinos da navegação: com a Rede são 5; sem ela (plano Livre) são 4, na mesma ordem. */
+export function cgNavItems(withNetwork: boolean): readonly CgNavItem[] {
+  return withNetwork ? CG_NAV_ITEMS : CG_NAV_ITEMS.filter((item) => item.id !== 'rede');
+}
+
 /**
  * Navegação principal do aplicativo (UX A.2.2). `variant="bottom"` é a barra inferior do celular e do tablet
  * (abaixo de 1024 px); `variant="top"` são as abas de texto no cabeçalho em tela larga. O shell monta UMA das
@@ -26,7 +34,7 @@ export const CG_NAV_ITEMS: readonly CgNavItem[] = [
  * destaque nunca depende só de cor. Sem contador e sem ponto de notificação.
  *
  * ```html
- * <app-cg-nav variant="bottom" />
+ * <app-cg-nav variant="bottom" [items]="navItems()" />
  * ```
  */
 @Component({

@@ -25,6 +25,8 @@ export const ICON_NAMES = [
   // vida visual (docs/17-vida-kit.md)
   'sunrise', 'sparkles', 'sprout', 'heart', 'syringe', 'brain', 'apple', 'accessibility', 'leaf', 'house-heart', 'heart-plus',
   'phone-call', 'ambulance', 'calendar-check', 'hand-helping',
+  // rodada de 27/11/2026: farmácia, campo "Quando" e assistente de ajuda
+  'pill-bottle', 'calendar-clock', 'message-circle-question',
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];

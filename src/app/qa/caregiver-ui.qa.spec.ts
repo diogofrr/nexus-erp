@@ -182,9 +182,13 @@ describe('QAC UI: matriz de sessão e rotas', () => {
   });
 
   it('pedido de exclusão aberto (Raimunda) e autorização de saúde retirada (Sônia) entram em toda tela do plano delas', async () => {
-    // docs/20 e decisão do líder: no Livre e no Essencial o atendimento leva à porta de Cuidar de mim, e o Cartão (Livre) à Rede.
+    // docs/20 e decisão do líder: no Livre e no Essencial o atendimento leva à porta de Cuidar de mim. Rodada de 27/11/2026
+    // (AC-R27-123 e 137): no Livre a Rede não existe, e todo endereço sob /cuidador/rede (o Cartão inclusive) leva a Hoje.
     const redirected: Record<string, Record<string, string>> = {
-      [RAIMUNDA]: { '/cuidador/cuidar-de-mim/atendimento': '/cuidador/cuidar-de-mim', '/cuidador/rede/cartao': '/cuidador/rede' },
+      [RAIMUNDA]: {
+        '/cuidador/cuidar-de-mim/atendimento': '/cuidador/cuidar-de-mim',
+        ...Object.fromEntries(SESSION_URLS.filter((url) => url.startsWith('/cuidador/rede')).map((url) => [url, '/cuidador/hoje'])),
+      },
       [SONIA]: { '/cuidador/cuidar-de-mim/atendimento': '/cuidador/cuidar-de-mim' },
     };
     for (const id of [RAIMUNDA, SONIA]) {
@@ -262,7 +266,7 @@ describe('QAC UI: adulteração de parâmetros', () => {
     async (id) => {
       const app = await bootCaregiverApp(ANA, { url: `/cuidador/rede/profissional/${id}` });
       const text = mainText(app);
-      expect(text).toContain('Não encontramos este profissional.');
+      expect(text).toContain('Este profissional não foi encontrado.');
       ['Clínica Saúde Integral', 'Nutri Camila', 'Isadora', 'Equipamentos', 'Cuidadores Express', 'Otávio'].forEach((name) => expect(text).not.toContain(name));
       expect(app.root.querySelector('[data-role="request"]')).toBeNull();
     },
@@ -271,7 +275,7 @@ describe('QAC UI: adulteração de parâmetros', () => {
   it('Profissional ativo sem a cláusula de proteção de dados: sem botão de pedir e com a nota certa', async () => {
     const app = await bootCaregiverApp(ANA, { url: '/cuidador/rede/profissional/prv_20' });
     expect(app.root.querySelector('[data-role="request"]')).toBeNull();
-    expect(mainText(app)).toContain('No momento não é possível pedir este profissional pelo app. A equipe pode ajudar.');
+    expect(mainText(app)).toContain('No momento, não é possível solicitar este profissional pelo aplicativo. A nossa equipe pode ajudar.');
   });
 
   it('Profissional em monitoramento aparece como qualquer outro, sem faixa, recusa, comissão nem disponibilidade', async () => {
@@ -292,7 +296,7 @@ describe('QAC UI: adulteração de parâmetros', () => {
     });
     for (const id of ['act_0006', 'act_0005', 'act_9999', '%3Cb%3Ex%3C%2Fb%3E']) {
       await go(app, `/cuidador/cuidar-de-mim/grupos?atividade=${id}`);
-      expect(mainText(app), id).toContain('Não encontramos');
+      expect(mainText(app), id).toContain('não foi encontrado');
       expect(app.root.querySelector('main b')).toBeNull();
     }
   });
@@ -300,7 +304,7 @@ describe('QAC UI: adulteração de parâmetros', () => {
   it('Grupos (docs/20): a terapia em grupo não existe para quem é Essencial, nem por endereço direto, e sem "Disponível no plano"', async () => {
     const app = await bootCaregiverApp(MARIA, { url: '/cuidador/cuidar-de-mim/grupos?atividade=act_0008' });
     const text = mainText(app);
-    expect(text).toContain('Não encontramos este encontro.');
+    expect(text).toContain('Este encontro não foi encontrado.');
     expect(text).not.toMatch(/Disponível no plano|Organização da rotina/);
     expect(app.root.querySelector('[data-role="join"]')).toBeNull();
     // a capacitação vale para todos os cadastrados (incluída ou avulsa)
@@ -308,7 +312,7 @@ describe('QAC UI: adulteração de parâmetros', () => {
     expect(mainText(app)).toContain('Quero participar');
     // a roda de conversa não existe mais: o endereço antigo cai na mesma frase
     await go(app, '/cuidador/cuidar-de-mim/grupos?atividade=act_0004');
-    expect(mainText(app)).toContain('Não encontramos este encontro.');
+    expect(mainText(app)).toContain('Este encontro não foi encontrado.');
   });
 
   it('Grupos: terapia em grupo não tem botão de entrar e não explica o motivo clínico', async () => {
@@ -499,20 +503,22 @@ describe('QAC UI: Hoje, doses e contato da equipe', () => {
     expect(mainText(app)).toContain('Queremos falar com você.');
   });
 
-  it('"Dei" grava a marcação sem mudar a linha de lugar, a faixa traz "Desfazer" e desfazer não pede confirmação', async () => {
+  it('AC-R27-12, 13 e 22: marcar "Administrado" grava sem mudar a linha de lugar, a faixa traz "Desfazer" e desfazer não pede confirmação', async () => {
     const app = await bootCaregiverApp(ANA, { url: '/cuidador/hoje' });
     const rows = () => Array.from(app.root.querySelectorAll('main app-cg-dose')).map((r) => norm(r.textContent));
     const before = rows();
     const checksBefore = app.db.doseChecks.count();
-    const dei = Array.from(app.root.querySelectorAll<HTMLElement>('main app-cg-dose button')).find((b) => norm(b.textContent) === 'Dei')!;
-    dei.click();
+    const pending = Array.from(app.root.querySelectorAll<HTMLInputElement>('main app-cg-dose input.cg-dose__input')).find((b) => !b.checked)!;
+    pending.click();
     await settleCaregiver(app.fixture);
     expect(app.db.doseChecks.count()).toBe(checksBefore + 1);
     const created = app.db.doseChecks.list().at(-1)!;
     expect(created).toMatchObject({ date: '2026-11-04' });
     expect(created.givenAt).toMatch(/^2026-11-04T12:00:\d\d-03:00$/);
     expect(rows()).toHaveLength(before.length);
-    expect(rows().filter((r) => r.includes('Dado às'))).toHaveLength(before.filter((r) => r.includes('Dado às')).length + 1);
+    expect(rows().filter((r) => r.includes('Administrado às'))).toHaveLength(before.filter((r) => r.includes('Administrado às')).length + 1);
+    // Não há "Desfazer" dentro da linha: só a ação do aviso rápido (e desmarcar a caixa).
+    expect(app.root.querySelectorAll('main app-cg-dose button')).toHaveLength(0);
     const undo = Array.from(app.root.querySelectorAll<HTMLElement>('button, a')).filter((b) => norm(b.textContent) === 'Desfazer').find((b) => !b.closest('app-cg-dose'));
     expect(undo).toBeDefined();
     undo!.click();

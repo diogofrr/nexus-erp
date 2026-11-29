@@ -283,7 +283,7 @@ interface Banner {
 
       @if (missing()) {
         <app-cg-note variant="soft" icon="info">
-          Não encontramos este encontro.
+          Este encontro não foi encontrado.
           <a cgNoteActions class="cg-link-btn" routerLink="/cuidador/cuidar-de-mim/grupos">Voltar</a>
         </app-cg-note>
       }

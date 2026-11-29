@@ -99,25 +99,6 @@ export function isTimeOfDay(value: string): boolean {
   return TIME_FORMAT.test(value);
 }
 
-export type AppointmentProblem =
-  | 'title_required'
-  | 'title_too_long'
-  | 'place_too_long'
-  | 'date_required'
-  | 'date_invalid'
-  | 'date_past'
-  | 'time_required'
-  | 'time_format'
-  | 'time_past';
-
-export interface AppointmentDraft {
-  title: string;
-  /** Onde ou com quem (opcional); só o tamanho é conferido. */
-  place?: string;
-  date: ISODate | null;
-  time: string | null;
-}
-
 // ===== "Quando": dia e hora em um campo só (rodada de 27/11/2026, ponto 12) =====
 
 /** O valor do campo "Quando": dia e hora locais juntos, `AAAA-MM-DDTHH:mm` (o formato de `datetime-local`). */
@@ -190,44 +171,6 @@ export function appointmentFormProblems(draft: AppointmentWhenDraft, now: ISODat
   const when = whenProblem(draft.when, now);
   if (when) {
     problems.push(when);
-  }
-  return problems;
-}
-
-/**
- * Formulário ANTIGO, com dia e hora em dois campos (seis problemas). Fica só até a tela da Agenda passar ao campo
- * "Quando" (lote B da rodada de 27/11/2026); depois disso, use `appointmentFormProblems`.
- *
- * O que está errado num compromisso novo ou remarcado: título vazio ou longo demais (120 caracteres), dia que não existe
- * ou já passou, hora fora do formato ou de hoje que já passou. Lista vazia = pode salvar.
- */
-export function appointmentProblems(draft: AppointmentDraft, now: ISODateTime): AppointmentProblem[] {
-  const problems: AppointmentProblem[] = [];
-  if (draft.title.trim() === '') {
-    problems.push('title_required');
-  } else if (isTooLong(draft.title, NAME_MAX_CHARS)) {
-    problems.push('title_too_long');
-  }
-  if (isTooLong(draft.place ?? '', NAME_MAX_CHARS)) {
-    problems.push('place_too_long');
-  }
-  const today = dateOf(now);
-  let dateOk = false;
-  if (!draft.date) {
-    problems.push('date_required');
-  } else if (!isValidIsoDate(draft.date)) {
-    problems.push('date_invalid');
-  } else if (draft.date < today) {
-    problems.push('date_past');
-  } else {
-    dateOk = true;
-  }
-  if (!draft.time) {
-    problems.push('time_required');
-  } else if (!isTimeOfDay(draft.time)) {
-    problems.push('time_format');
-  } else if (dateOk && draft.date === today && draft.time < timeOf(now)) {
-    problems.push('time_past');
   }
   return problems;
 }

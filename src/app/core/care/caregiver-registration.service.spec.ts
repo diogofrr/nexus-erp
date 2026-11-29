@@ -95,12 +95,12 @@ describe('Cadastro de cuidador, miolo do núcleo (RN-USR-02 a 04, 10, 14, 18)', 
   it('datas que existem, nascimento fora do futuro e textos de até 120 caracteres: nada é gravado se falhar (QAC-015)', () => {
     const { db, registration } = setup();
     const before = db.caregivers.size();
-    expect(() => registration.register(base({ birthDate: '1982-02-30' }))).toThrow('Escolha uma data que exista.');
-    expect(() => registration.register(base({ elder: { fullName: 'Helena Exemplo', birthDate: '2026-02-30', dependency: 'partial' } }))).toThrow('Escolha uma data que exista.');
-    expect(() => registration.register(base({ birthDate: '2030-01-01' }))).toThrow('A data de nascimento não pode ser no futuro.');
-    expect(() => registration.register(base({ elder: { fullName: 'Helena Exemplo', birthDate: '2030-01-01', dependency: 'partial' } }))).toThrow('A data de nascimento não pode ser no futuro.');
-    expect(() => registration.register(base({ fullName: 'N'.repeat(121) }))).toThrow('Escreva até 120 caracteres.');
-    expect(() => registration.register(base({ city: 'C'.repeat(121) }))).toThrow('Escreva até 120 caracteres.');
+    expect(() => registration.register(base({ birthDate: '1982-02-30' }))).toThrow('Esta data não existe. Confira o dia e o mês.');
+    expect(() => registration.register(base({ elder: { fullName: 'Helena Exemplo', birthDate: '2026-02-30', dependency: 'partial' } }))).toThrow('Esta data não existe. Confira o dia e o mês.');
+    expect(() => registration.register(base({ birthDate: '2030-01-01' }))).toThrow('Esta data ainda não chegou. Confira o ano de nascimento.');
+    expect(() => registration.register(base({ elder: { fullName: 'Helena Exemplo', birthDate: '2030-01-01', dependency: 'partial' } }))).toThrow('Esta data ainda não chegou. Confira o ano de nascimento.');
+    expect(() => registration.register(base({ fullName: 'N'.repeat(121) }))).toThrow('O texto passou do limite. Escreva até 120 caracteres.');
+    expect(() => registration.register(base({ city: 'C'.repeat(121) }))).toThrow('O texto passou do limite. Escreva até 120 caracteres.');
     expect(db.caregivers.size()).toBe(before);
     expect(registration.register(base({ fullName: 'N'.repeat(120) })).caregiver.fullName).toHaveLength(120);
   });

@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -18,10 +18,12 @@ import { ToastService } from '../../../../shared/ui/overlay/toast.service';
 import { CaregiverContextService } from '../../state/caregiver-context.service';
 import { firstLateKey, freezeDoseOrder } from '../../state/dose-order';
 import { OnlineStatusService } from '../../state/online-status.service';
-import { StorageStatusService, doseNotSavedText } from '../../state/storage-status.service';
+import { failureText } from '../../state/copy-feedback';
+import { StorageStatusService, doseNotSavedText, doseRecordedText, doseUndoneText } from '../../state/storage-status.service';
 import { CgDoseComponent } from '../../ui/cg-dose.component';
 import { CgNoteComponent } from '../../ui/cg-note.component';
 import { CgEmptyComponent } from '../../ui/cg-empty.component';
+import { CgFieldErrorComponent } from '../../ui/cg-field-error.component';
 import { CgHeroComponent } from '../../ui/cg-hero.component';
 import { CgProgressRingComponent } from '../../ui/cg-progress-ring.component';
 import { CgRowComponent } from '../../ui/cg-row.component';
@@ -33,24 +35,25 @@ import {
   MedicationError,
   MedicationInput,
   MedicationService,
+  TIME_FORMAT_TEXT,
   medicationProblems,
   normalizeTimes,
 } from '../state/medication.service';
 
-const SAVE_FAILED = 'Não foi possível salvar. Tente de novo; se continuar, fale com a gente.';
 const PRESET_SET: ReadonlySet<string> = new Set(MEDICATION_PRESET_TIMES.map((p) => p.time));
 
 /**
- * Rotina, aba Remédios (UX C6, `/cuidador/rotina/remedios`): **Hoje** com todas as doses do dia e **Dei** em cada
+ * Rotina, aba Remédios (UX C6, `/cuidador/rotina/remedios`): **Hoje** com todas as doses do dia e a caixa **Administrado** em cada
  * uma, o aviso fixo de que o app só ajuda a lembrar, **Todos os remédios** (tocar abre a edição), **Adicionar
  * remédio** e "Em pausa" (recolhido). O remédio NUNCA é apagado: a chave "Este remédio está em uso" o põe em pausa e
  * o histórico fica. O app não orienta dose, não troca remédio e não pede motivo nem condição de saúde (RN-ATD-11,
- * RN-USR-09). Tocar numa dose dada abre "Dei em outro horário" (S-06).
+ * RN-USR-09). Na dose marcada, "Alterar horário" abre "Alterar o horário da administração" (S-06).
  */
 @Component({
   selector: 'app-medications-page',
   imports: [
     CgDoseComponent,
+    CgFieldErrorComponent,
     CgNoteComponent,
     CgHeroComponent,
     CgProgressRingComponent,
@@ -217,7 +220,7 @@ const PRESET_SET: ReadonlySet<string> = new Set(MEDICATION_PRESET_TIMES.map((p) 
             <h2 class="cg-section__title" id="routine-today-title">Hoje</h2>
             @if (progress().total > 0) {
               <span class="routine-progress">
-                <app-cg-progress-ring [value]="progress().given" [max]="progress().total" size="md" label="dados" />
+                <app-cg-progress-ring [value]="progress().given" [max]="progress().total" size="md" label="administrados" />
               </span>
             }
           </div>
@@ -229,19 +232,16 @@ const PRESET_SET: ReadonlySet<string> = new Set(MEDICATION_PRESET_TIMES.map((p) 
                     [slot]="slot"
                     [size]="ctx.doseSize()"
                     [quietLate]="slot.key !== lateKey()"
-                    (dei)="dei($event)"
+                    [editable]="true"
+                    (given)="give($event)"
                     (undo)="undo($event)"
+                    (edit)="openTime($event)"
                   />
-                  @if (slot.given) {
-                    <button type="button" class="cg-link-btn" (click)="openTime(slot)">
-                      Dei em outro horário<span class="sr-only">: {{ slot.medicationName }} das {{ slot.time }}</span>
-                    </button>
-                  }
                 </li>
               }
             </ul>
           } @else {
-            <app-cg-note variant="soft" icon="pill">Hoje não há remédios para dar.</app-cg-note>
+            <app-cg-note variant="soft" icon="pill">Não há remédios previstos para hoje.</app-cg-note>
           }
         </section>
       }
@@ -321,7 +321,7 @@ const PRESET_SET: ReadonlySet<string> = new Set(MEDICATION_PRESET_TIMES.map((p) 
 
     <app-cg-sheet [heading]="editingId() ? 'Editar remédio' : 'Novo remédio'" [(open)]="formOpen">
       <form class="routine-form" [formGroup]="form" novalidate (ngSubmit)="save()">
-        <app-error-summary short [items]="errorItems()" />
+        <app-error-summary action="salvar" [items]="errorItems()" />
 
         <app-form-field label="Nome do remédio" controlId="med-name" [error]="messageOf('name')">
           <input appInput formControlName="name" autocomplete="off" />
@@ -337,7 +337,7 @@ const PRESET_SET: ReadonlySet<string> = new Set(MEDICATION_PRESET_TIMES.map((p) 
           <input appInput formControlName="dosage" autocomplete="off" />
         </app-form-field>
 
-        <fieldset class="routine-times" id="med-times">
+        <fieldset class="routine-times" id="med-times" [attr.aria-describedby]="messageOf('times') ? 'med-times-error' : null">
           <legend>Em que horários?</legend>
           @for (option of timeOptions(); track option.time) {
             <label class="routine-time" [class.is-selected]="option.chosen">
@@ -356,7 +356,7 @@ const PRESET_SET: ReadonlySet<string> = new Set(MEDICATION_PRESET_TIMES.map((p) 
             </label>
           }
           @if (messageOf('times'); as problem) {
-            <span class="field__error"><svg appIcon="circle-alert" size="sm"></svg><span><span class="sr-only">Erro: </span>{{ problem }}</span></span>
+            <app-cg-field-error errorId="med-times-error">{{ problem }}</app-cg-field-error>
           }
         </fieldset>
 
@@ -374,28 +374,33 @@ const PRESET_SET: ReadonlySet<string> = new Set(MEDICATION_PRESET_TIMES.map((p) 
           [checked]="form.controls.active.value"
           (checkedChange)="form.controls.active.setValue($event)"
         />
-        @if (failure(); as text) {
-          <app-cg-note variant="error">{{ text }}</app-cg-note>
-        }
       </form>
+      @if (failure(); as text) {
+        <app-cg-note cgSheetStatus variant="error" compact data-role="save-failure">{{ text }}</app-cg-note>
+      }
       <ng-container cgSheetActions>
         <button type="button" class="btn btn--primary" (click)="save()">
           {{ editingId() ? 'Salvar alterações' : 'Salvar remédio' }}
         </button>
-        <button type="button" class="cg-link-btn" (click)="formOpen.set(false)">Voltar</button>
+        <button type="button" class="cg-link-btn" (click)="formOpen.set(false)">Cancelar</button>
       </ng-container>
     </app-cg-sheet>
 
-    <app-cg-sheet heading="Dei em outro horário" [(open)]="timeOpen">
-      @if (timeSlot(); as slot) {
-        <p class="cg-muted">{{ slot.medicationName }}, previsto para as {{ slot.time }}.</p>
-      }
-      <app-form-field label="Hora" controlId="dose-time" [error]="timeError()">
+    <app-cg-sheet
+      heading="Alterar o horário da administração"
+      size="sm"
+      [lead]="timeLead()"
+      [(open)]="timeOpen"
+    >
+      <app-form-field label="Hora" hint="A hora em que o remédio foi administrado." controlId="dose-time" [error]="timeError()">
         <input appInput type="time" [formControl]="givenTime" />
       </app-form-field>
+      @if (timeFailure(); as text) {
+        <app-cg-note cgSheetStatus variant="error" compact data-role="time-failure">{{ text }}</app-cg-note>
+      }
       <ng-container cgSheetActions>
         <button type="button" class="btn btn--primary" (click)="saveTime()">Salvar horário</button>
-        <button type="button" class="cg-link-btn" (click)="timeOpen.set(false)">Voltar</button>
+        <button type="button" class="cg-link-btn" (click)="timeOpen.set(false)">Cancelar</button>
       </ng-container>
     </app-cg-sheet>
   `,
@@ -442,43 +447,54 @@ export class MedicationsPage {
     return [med.dosage, med.times.join(', ')].filter((part) => part !== '').join(' · ');
   }
 
-  // ===== Dei e desfazer =====
+  // ===== Marcar e desmarcar a caixa "Administrado" =====
 
-  protected dei(slot: DoseSlot): void {
+  /** A caixa foi marcada: grava com a hora de agora e avisa, com "Desfazer" (AC-R27-12 e 22). */
+  protected give(slot: DoseSlot): void {
     try {
       const check = this.doses.mark(slot.medicationId, slot.date, slot.time);
-      // QAC-010: se o navegador não guardou, o aviso não diz só "anotado".
+      // QAC-010: se o navegador não guardou, o aviso não diz só "registrado".
       const notSaved = this.storage.failing();
+      const time = timeOf(check.givenAt);
       this.toasts.show({
-        message: notSaved ? doseNotSavedText(timeOf(check.givenAt)) : `Anotado às ${timeOf(check.givenAt)}.`,
+        message: notSaved ? doseNotSavedText(time) : doseRecordedText(time, slot.medicationName),
         ...(notSaved ? { tone: 'attention' as const } : {}),
         durationMs: 8000,
         action: { label: 'Desfazer', run: () => this.undo(slot) },
       });
     } catch (error) {
+      // Não há botão por perto: o erro de ação vai no aviso rápido, em tom próprio, por 8 s (AC-R27-162).
       this.toasts.show({
-        message: error instanceof DoseCheckError ? error.message : SAVE_FAILED,
-        tone: 'attention',
+        message: error instanceof DoseCheckError ? error.message : failureText('registrar'),
+        tone: 'danger',
         durationMs: 8000,
       });
     }
   }
 
-  /** Reversível: sem confirmação, a qualquer hora do dia (AC-CG-66). */
+  /** Desmarcar a caixa (ou "Desfazer" no aviso rápido): reversível, sem confirmação, a qualquer hora do dia (AC-R27-13). */
   protected undo(slot: DoseSlot): void {
     this.doses.unmark(slot.medicationId, slot.date, slot.time);
+    this.toasts.show({ message: doseUndoneText(slot.medicationName, slot.time), durationMs: 8000 });
   }
 
-  // ===== "Dei em outro horário" (S-06) =====
+  // ===== "Alterar o horário da administração" (S-06) =====
 
   protected readonly timeOpen = signal(false);
   protected readonly timeSlot = signal<DoseSlot | null>(null);
   protected readonly timeError = signal<string | null>(null);
+  /** Falha de sistema ao salvar a hora (o erro de campo fica junto do campo, em `timeError`). */
+  protected readonly timeFailure = signal<string | null>(null);
   protected readonly givenTime = new FormControl('', { nonNullable: true });
+  protected readonly timeLead = computed(() => {
+    const slot = this.timeSlot();
+    return slot ? `${slot.medicationName}, previsto para as ${slot.time}.` : undefined;
+  });
 
   protected openTime(slot: DoseSlot): void {
     this.timeSlot.set(slot);
     this.timeError.set(null);
+    this.timeFailure.set(null);
     this.givenTime.setValue(slot.givenAt ? timeOf(slot.givenAt) : slot.time);
     this.timeOpen.set(true);
   }
@@ -489,8 +505,9 @@ export class MedicationsPage {
       return;
     }
     const time = this.givenTime.value;
+    this.timeFailure.set(null);
     if (time === '') {
-      this.timeError.set('Informe a hora em que você deu.');
+      this.timeError.set('Informe a hora em que o remédio foi administrado.');
       return;
     }
     try {
@@ -498,12 +515,17 @@ export class MedicationsPage {
       this.timeOpen.set(false);
       this.toasts.show({ message: `Horário salvo: ${time}.`, durationMs: 8000 });
     } catch (error) {
-      this.timeError.set(error instanceof MedicationError ? error.message : SAVE_FAILED);
+      if (error instanceof MedicationError) {
+        this.timeError.set(error.message);
+      } else {
+        this.timeFailure.set(failureText('salvar'));
+      }
     }
   }
 
   // ===== Novo e editar =====
 
+  private readonly summary = viewChild(ErrorSummaryComponent);
   protected readonly formOpen = signal(false);
   protected readonly editingId = signal<ID | null>(null);
   protected readonly failure = signal<string | null>(null);
@@ -544,8 +566,8 @@ export class MedicationsPage {
           : p === 'dosage_too_long'
             ? { field: 'dosage', controlId: 'med-dosage', message: tooLongText(NAME_MAX_CHARS) }
             : p === 'times_required'
-              ? { field: 'times', controlId: 'med-times', message: 'Escolha pelo menos um horário.' }
-              : { field: 'times', controlId: 'med-other', message: 'Informe uma hora no formato 08:00.' },
+              ? { field: 'times', controlId: 'med-times', message: 'Escolha pelo menos um horário para o remédio.' }
+              : { field: 'times', controlId: 'med-other', message: TIME_FORMAT_TEXT },
     );
   });
   protected readonly errorItems = computed<ErrorSummaryItem[]>(() =>
@@ -600,7 +622,7 @@ export class MedicationsPage {
   protected addOtherTime(): void {
     const time = this.otherTime.value;
     if (!isTimeOfDay(time)) {
-      this.otherError.set('Informe uma hora no formato 08:00.');
+      this.otherError.set(TIME_FORMAT_TEXT);
       return;
     }
     this.otherError.set(null);
@@ -613,6 +635,8 @@ export class MedicationsPage {
     this.failure.set(null);
     const raw = this.form.getRawValue();
     if (medicationProblems({ name: raw.name, dosage: raw.dosage, times: this.times() }).length > 0) {
+      // O foco vai ao primeiro campo com problema, também quando a lista de erros é a mesma da tentativa anterior (AC-R27-160).
+      afterNextRender(() => this.summary()?.focus(), { injector: this.injector });
       return;
     }
     const input: MedicationInput = { name: raw.name, dosage: raw.dosage, times: this.times(), active: raw.active };
@@ -629,7 +653,7 @@ export class MedicationsPage {
         durationMs: 8000,
       });
     } catch (error) {
-      this.failure.set(error instanceof MedicationError && error.problems.length === 0 ? error.message : SAVE_FAILED);
+      this.failure.set(error instanceof MedicationError && error.problems.length === 0 ? error.message : failureText('salvar'));
     }
   }
 }

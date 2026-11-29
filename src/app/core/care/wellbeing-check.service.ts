@@ -59,7 +59,7 @@ export class WellbeingCheckService {
   record(caregiverId: ID, mood: MoodScore): WellbeingCheck {
     this.ownership.assertCaregiver(caregiverId);
     if (!this.consent.isActive(caregiverId, 'health_data')) {
-      throw new WellbeingError('Para anotar como você está, precisamos da sua autorização de dados de saúde.');
+      throw new WellbeingError('Para registrar como você está, é necessária a sua autorização de dados de saúde. Você pode autorizar em Privacidade.');
     }
     const date = this.clock.today();
     const existing = this.forDay(caregiverId, date);

@@ -1,0 +1,339 @@
+// =============================================================================
+// Rodada de 27/11/2026 (docs/22-rodada-ux.md): o que nasce ou muda de desenho no aplicativo do cuidador.
+// Folha única (B), erros (F), dose com caixa de marcação (A), compromisso por ícone e "Quando" (G), avaliação (D),
+// selo de bem avaliado (E) e o contato "Fale conosco" (B.5). Carregado DEPOIS de `_caregiver.scss` e de `_vida.scss`:
+// onde um seletor se repete, vale o daqui. Os blocos antigos que estas regras substituem estão listados em
+// docs/22-rodada-dev-b1.md, para o lote C remover de `_caregiver.scss`.
+// Tokens novos do UX (0.2) entram por `var(--token, valor)`: o lote C os declara em `_caregiver.scss` e o valor de
+// reserva daqui deixa de ser usado.
+// =============================================================================
+@use '../tokens' as *;
+
+// ---------------------------------------------------------------------------
+// B. Folha: cabeçalho com fechar, corpo que rola sozinho, mensagem da ação e rodapé fixo
+// ---------------------------------------------------------------------------
+.cg-app .cg-sheet {
+  max-height: min(90dvh, calc(100dvh - 2.5rem));
+  overflow: hidden;
+  &[open] { display: flex; flex-direction: column; }
+  @include up(md) {
+    width: min(var(--cg-sheet-w-md, 35rem), calc(100vw - 3rem));
+    max-height: min(44rem, calc(100dvh - 4rem));
+    border-radius: 1.5rem;
+    &.cg-sheet--sm { width: min(var(--cg-sheet-w-sm, 28rem), calc(100vw - 3rem)); }
+    &[open] { animation: cg-sheet-pop 200ms var(--ease) both; }
+  }
+}
+@keyframes cg-sheet-pop { from { transform: scale(0.98); opacity: 0; } }
+.cg-app .cg-sheet__handle { flex: none; align-self: center; width: 2.5rem; height: 0.25rem; margin: 0.5rem auto 0; border-radius: 0.125rem; }
+.cg-app .cg-sheet__header {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 0.5rem;
+  padding: 0.5rem 0.5rem 0.75rem 1.25rem;
+  @include up(md) { padding: 1rem 0.75rem 0.75rem 1.5rem; }
+}
+.cg-app .cg-sheet--danger .cg-sheet__header { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 0.75rem; }
+.cg-app .cg-sheet__emblem { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-top: 0.125rem; border-radius: 50%; background: var(--cg-error-bg); color: var(--cg-error-icon); }
+.cg-app .cg-sheet__title { padding-top: 0.625rem; line-height: 1.2; overflow-wrap: anywhere; }
+.cg-app .cg-sheet__lead { grid-column: 1 / -1; margin: 0.25rem 0 0; padding-inline-end: 0.75rem; color: var(--cg-text-soft); font-size: var(--cg-fs-small); }
+.cg-app .cg-sheet__close {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cg-text);
+  cursor: pointer;
+  &:hover { background: var(--cg-surface-sunken); }
+}
+.cg-app .cg-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: var(--cg-gap-sheet, 1.25rem);
+  align-content: start;
+  padding: 0.25rem 1.25rem 1.25rem;
+  // Sombra de borda na rolagem, só CSS: os dois primeiros fundos andam com o conteúdo e cobrem as sombras no começo e no fim.
+  background:
+    linear-gradient(var(--cg-surface) 30%, rgb(255 255 255 / 0)) top / 100% 2.5rem no-repeat local,
+    linear-gradient(rgb(255 255 255 / 0), var(--cg-surface) 70%) bottom / 100% 2.5rem no-repeat local,
+    linear-gradient(rgb(19 51 80 / 0.14), rgb(19 51 80 / 0)) top / 100% 0.75rem no-repeat scroll,
+    linear-gradient(rgb(19 51 80 / 0), rgb(19 51 80 / 0.14)) bottom / 100% 0.75rem no-repeat scroll;
+  @include up(md) { padding: 0.25rem 1.5rem 1.5rem; }
+  > p { margin: 0; max-width: 66ch; }
+  > h3 { margin: 0.25rem 0 0; font-family: var(--font-sans); font-weight: var(--fw-semibold); font-size: var(--cg-fs-lead); }
+}
+.cg-app .cg-sheet__status {
+  flex: none;
+  padding: 0 1.25rem 0.75rem;
+  &:empty { display: none; }
+  @include up(md) { padding-inline: 1.5rem; }
+}
+.cg-app .cg-sheet__footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--cg-border-subtle, var(--cg-border));
+  background: var(--cg-surface);
+  &:empty { display: none; }
+  .btn { width: 100%; }
+  .cg-link-btn { justify-content: center; }
+  @include up(md) {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0.75rem;
+    padding-inline: 1.5rem;
+    .btn { width: auto; min-width: 10rem; }
+    .cg-link-btn { margin-inline-end: auto; }
+  }
+}
+// Ação que saiu do rodapé e virou link no fim do corpo ("Cancelar pedido", "Excluir compromisso").
+.cg-app .cg-sheet-link--danger { justify-self: start; margin-inline-start: -0.5rem; color: var(--cg-error-fg); }
+
+// Lista de fatos da folha de detalhe (AC-R27-29): rótulo com ícone e valor, nunca parágrafo solto.
+.cg-app .cg-facts { display: grid; gap: 0.75rem; margin: 0; }
+.cg-app .cg-facts__row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 0.75rem; align-items: start; }
+.cg-app .cg-facts__row .icon { grid-row: span 2; margin-top: 0.125rem; color: var(--cg-acc-ink); }
+.cg-app .cg-facts__row dt { color: var(--cg-text-soft); font-size: var(--cg-fs-small); }
+.cg-app .cg-facts__row dd { margin: 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+
+// ---------------------------------------------------------------------------
+// F. Erros: de campo, resumo com lista e link, e erro de ação (aviso compacto)
+// ---------------------------------------------------------------------------
+.cg-app .field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--cg-error-bg);
+  color: var(--cg-error-fg);
+  font-size: var(--cg-fs-small);
+  font-weight: var(--fw-semibold);
+  line-height: 1.4;
+  .icon { flex: none; width: 1.25rem; height: 1.25rem; margin-top: 0.0625rem; color: var(--cg-error-icon); }
+}
+.cg-app .cg-field-error { display: block; }
+// O campo com erro: contorno de 2 px na cor do ícone de erro, sem a sombra extra (três linhas vermelhas juntas).
+.cg-app .field--error .input,
+.cg-app .field--error .select,
+.cg-app .field--error .textarea,
+.cg-app .input[aria-invalid='true'],
+.cg-app .select[aria-invalid='true'],
+.cg-app .textarea[aria-invalid='true'] { border-color: var(--cg-error-icon); box-shadow: none; }
+
+.cg-app .error-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem 1.125rem;
+  border: 0;
+  border-radius: var(--cg-radius-control);
+  background: var(--cg-error-bg);
+  color: var(--cg-error-fg);
+  box-shadow: inset 0 0 0 1px var(--cg-error-border);
+  &[hidden] { display: none; }
+  > .icon { flex: none; color: var(--cg-error-icon); }
+}
+.cg-app .error-summary__body { flex: 1; min-width: 0; }
+.cg-app .error-summary__title { margin: 0; font-family: var(--font-sans); font-size: var(--cg-fs-body); font-weight: var(--fw-semibold); color: var(--cg-error-fg); }
+.cg-app .error-summary__list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  font-size: var(--cg-fs-small);
+  a { display: inline-flex; align-items: center; min-height: var(--cg-target); color: var(--cg-error-fg); font-weight: var(--fw-semibold); text-decoration-thickness: 2px; }
+}
+
+.cg-app .cg-note--compact { padding: 0.75rem 1rem; border-radius: 1rem; }
+.cg-app .cg-note--error .cg-link-btn { color: var(--cg-error-fg); }
+
+// ---------------------------------------------------------------------------
+// A. Dose com caixa de marcação "Administrado"
+// ---------------------------------------------------------------------------
+.cg-app .cg-dose {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'icon text time' 'check check check';
+  gap: 0.5rem 0.875rem;
+  padding: 0.875rem 1rem;
+  @include up(sm) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'icon text time' 'check check check';
+  }
+}
+@include up(sm) {
+  .cg-app[data-text='normal'] .cg-dose:not(.cg-dose--large) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'icon text time check';
+  }
+  .cg-app[data-text='normal'] .cg-dose:not(.cg-dose--large) label.cg-dose__check { min-width: 11.5rem; }
+}
+// O emblema não vira mais visto: o visto agora é o da caixa.
+.cg-app .cg-dose.is-given .cg-dose__icon { background: var(--cg-acc-strong); color: var(--cg-acc-ink); }
+.cg-app label.cg-dose__check {
+  grid-area: check;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: auto;
+  height: auto;
+  min-height: var(--cg-target);
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--cg-radius-control);
+  background: var(--cg-surface-sunken);
+  cursor: pointer;
+  transition: transform var(--cg-dur) var(--ease);
+  &:hover .cg-dose__box { border-color: var(--cg-action); }
+  &:active { transform: scale(0.98); }
+  &:has(.cg-dose__input:focus-visible) { outline: 3px solid var(--cg-focus); outline-offset: 3px; }
+}
+.cg-app .cg-dose.is-due label.cg-dose__check,
+.cg-app .cg-dose.is-overdue label.cg-dose__check { background: var(--cg-care-bg); box-shadow: inset 0 0 0 1px var(--cg-care-border); }
+.cg-app .cg-dose.is-due .cg-dose__box,
+.cg-app .cg-dose.is-overdue .cg-dose__box { border-color: var(--cg-action); }
+.cg-app .cg-dose.is-given label.cg-dose__check { background: transparent; box-shadow: none; }
+.cg-app .cg-dose__input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.cg-app .cg-dose__box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--cg-border-control);
+  border-radius: 0.5rem;
+  background: var(--cg-surface);
+}
+// Marcada: caixa cheia com o visto branco (o mesmo par do emblema "feito" de antes).
+.cg-app .cg-dose.is-given .cg-dose__box { border-color: var(--cg-ok-icon); background: var(--cg-ok-icon); color: #ffffff; }
+.cg-app .cg-dose__tick { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.cg-app .cg-dose__box.is-popping { animation: cg-pop 360ms var(--ease) backwards; }
+.cg-app .cg-dose__box.is-popping .cg-dose__tick path { animation: cg-draw 380ms var(--ease) 140ms backwards; }
+.cg-app .cg-dose__label { font-size: var(--cg-fs-body); font-weight: var(--fw-semibold); color: var(--cg-text); }
+.cg-app .cg-dose.is-given .cg-dose__label { color: var(--cg-ok-fg); }
+.cg-app .cg-dose__edit { justify-self: start; margin-inline-start: -0.5rem; margin-block: -0.25rem; font-size: var(--cg-fs-small); }
+// Variante grande (pouca familiaridade digital): sempre empilhada, caixa de 2.5rem e faixa de 3.5rem.
+.cg-app .cg-dose--large label.cg-dose__check { min-height: var(--cg-target-lg); }
+.cg-app .cg-dose--large .cg-dose__box { width: 2.5rem; height: 2.5rem; }
+.cg-app .cg-dose--large .cg-dose__label { font-size: var(--cg-fs-lead); }
+
+// ---------------------------------------------------------------------------
+// G. Compromisso por ícone (app-cg-kind-picker), "Quando" e o compromisso escolhido
+// ---------------------------------------------------------------------------
+.cg-app .cg-kinds-host { display: block; }
+.cg-app .cg-kinds { margin: 0; padding: 0; border: 0; min-width: 0; }
+.cg-app .cg-kinds__title { padding: 0; margin-bottom: 0.75rem; font-size: var(--cg-fs-body); font-weight: var(--fw-semibold); }
+.cg-app .cg-kinds__grid { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(calc(6rem * var(--cg-zoom)), 1fr)); }
+.cg-app .cg-kind {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.375rem;
+  min-height: 6rem;
+  padding: 0.75rem 0.25rem 0.5rem;
+  border-radius: 1.125rem;
+  background: var(--cg-surface);
+  box-shadow: inset 0 0 0 1px var(--cg-border-choice, var(--nx-slate-500));
+  cursor: pointer;
+  &:hover { box-shadow: inset 0 0 0 1px var(--cg-border-control); }
+  // Escolhida: contorno, fundo e a marca do visto no canto. Nunca só cor.
+  &.is-selected { background: var(--cg-acc-tint); box-shadow: inset 0 0 0 2px var(--cg-action); }
+  &:has(.cg-kind__input:focus-visible) { outline: 3px solid var(--cg-focus); outline-offset: 3px; }
+}
+.cg-app .cg-kind__input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.cg-app .cg-kind__mark { position: absolute; inset: 0.375rem 0.375rem auto auto; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--cg-action); color: #ffffff; }
+.cg-app .cg-kind__name { color: var(--cg-text); font-size: var(--cg-fs-caption); font-weight: var(--fw-semibold); line-height: 1.2; text-align: center; hyphens: auto; overflow-wrap: anywhere; }
+// Plano Livre: duas opções, em duas colunas iguais.
+.cg-app .cg-kinds--pair .cg-kinds__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cg-app .cg-kinds--pair .cg-kind { min-height: 7.5rem; }
+.cg-app .cg-kinds--pair .cg-kind__name { font-size: var(--cg-fs-small); }
+
+.cg-app .cg-when-echo {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--cg-acc-ink);
+  font-size: var(--cg-fs-body);
+  font-weight: var(--fw-semibold);
+  &:empty { display: none; }
+  .icon { flex: none; margin-top: 0.3125rem; }
+}
+.cg-app .cg-when-echo--check .icon { color: var(--cg-late-icon); }
+.cg-app .input[type='datetime-local'] { min-height: var(--cg-target-lg); }
+
+.cg-app .cg-kind-chosen {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--cg-radius-control);
+  background: var(--cg-acc-tint);
+  color: var(--cg-acc-ink);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+// ---------------------------------------------------------------------------
+// E. Selo de bem avaliado (app-cg-seal tone="gold") e a lista de quem está na comparação
+// ---------------------------------------------------------------------------
+.cg-seal--gold { color: var(--cg-seal-gold-fg, var(--nx-gold-900)); box-shadow: inset 0 0 0 1px var(--nx-gold-300); .icon { color: var(--nx-gold-800); } }
+.cg-seal--lg { min-height: 2.25rem; padding: 0.25rem 1rem; font-size: var(--cg-fs-small); }
+// Com a letra Bem grande em tela estreita o selo pode quebrar em duas linhas.
+.cg-app[data-text='xlarge'] .cg-seal { white-space: normal; }
+.cg-app .nx-compare-who { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.cg-app .nx-compare-who li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.cg-app .nx-compare-who__name { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+
+// ---------------------------------------------------------------------------
+// D. Avaliação do serviço da rede: pergunta em bloco, nota com palavra, eco e agradecimento
+// ---------------------------------------------------------------------------
+.cg-app .cg-rating-host { display: block; }
+.cg-app .cg-rating { padding: 1rem 1.125rem 1.125rem; border-radius: 1.25rem; background: var(--cg-surface-sunken); }
+.cg-app .cg-rating--error { box-shadow: inset 0 0 0 2px var(--cg-error-icon); }
+.cg-app .cg-rating__legend { float: left; width: 100%; margin-bottom: 0; font-size: var(--cg-fs-body); color: var(--cg-text); }
+.cg-app .cg-rating__scores { clear: both; display: grid; grid-template-columns: repeat(5, 3rem); justify-content: space-between; gap: 0; max-width: 19rem; padding-top: 0.75rem; }
+.cg-app .cg-rating__score {
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--cg-border-control);
+  transition: background var(--cg-dur) var(--ease), transform 120ms var(--ease);
+  &.is-selected { background: var(--cg-action); color: #ffffff; box-shadow: none; transform: scale(1.08); }
+}
+.cg-app .cg-rating__ends { max-width: 19rem; margin: 0.375rem 0 0; }
+.cg-app .cg-rating__echo { margin: 0.5rem 0 0; color: var(--cg-text-soft); font-size: var(--cg-fs-small); font-weight: var(--fw-semibold); &.is-set { color: var(--cg-acc-ink); } }
+.cg-app .cg-rating .field__error { margin-top: 0.75rem; background: var(--cg-surface); }
+.cg-app .cg-count { justify-self: end; }
+
+.cg-app .cg-thanks { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 1rem 0; text-align: center; }
+.cg-app .cg-thanks p { margin: 0; }
+.cg-app .cg-thanks__mark { display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; background: var(--cg-acc-strong); color: var(--cg-acc-ink); }
+.cg-app .cg-thanks__title { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: var(--cg-fs-h2); outline: none; }
+
+// ---------------------------------------------------------------------------
+// B.5 "Fale conosco": um item por canal, uma ação por item e uma linha de segurança no fim
+// ---------------------------------------------------------------------------
+.cg-app .cg-contact__item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.25rem 1rem; padding: 1rem; border-radius: 1.25rem; }
+.cg-app .cg-contact__name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.cg-app .cg-contact__value { font-size: 1.5rem; }
+.cg-app .cg-contact__value--email { font-size: var(--cg-fs-lead); }
+.cg-app .cg-contact__safety { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; color: var(--cg-text-soft); font-size: var(--cg-fs-small); .icon { flex: none; margin-top: 0.1875rem; } }
+// De 768 px em diante os quatro canais aparecem: a lista dos outros canais deixa de ficar oculta e o alternador some.
+@include up(md) {
+  .cg-app .cg-contact__more[hidden] { display: grid; }
+  .cg-app .cg-contact__toggle { display: none; }
+}

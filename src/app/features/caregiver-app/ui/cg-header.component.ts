@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IconComponent } from '../../../shared/ui/display/icon.component';
-import { CgNavComponent } from './cg-nav.component';
+import { CG_NAV_ITEMS, CgNavComponent, CgNavItem } from './cg-nav.component';
 
 /**
  * Cabeçalho do aplicativo (UX A.2.1): a marca à esquerda e o botão "Ajuda agora" SEMPRE visível à direita, em
@@ -11,7 +11,7 @@ import { CgNavComponent } from './cg-nav.component';
  * o link "Entrar").
  *
  * ```html
- * <app-cg-header [showNav]="signedIn()"><app-cg-user-menu /></app-cg-header>
+ * <app-cg-header [showNav]="signedIn()" [navItems]="navItems()"><app-cg-user-menu /></app-cg-header>
  * ```
  */
 @Component({
@@ -26,7 +26,7 @@ import { CgNavComponent } from './cg-nav.component';
         <span class="wordmark">Nexus</span>
       </a>
       @if (showNav()) {
-        <app-cg-nav variant="top" />
+        <app-cg-nav variant="top" [items]="navItems()" />
       }
       <div class="cg-header__end">
         <a class="cg-help-now" routerLink="/cuidador/ajuda-agora">
@@ -41,5 +41,7 @@ import { CgNavComponent } from './cg-nav.component';
 export class CgHeaderComponent {
   /** Navegação principal no meio do cabeçalho (só em tela larga, com sessão). */
   readonly showNav = input(false);
+  /** Os destinos da navegação (4 no plano Livre, 5 nos outros): quem decide é o shell. */
+  readonly navItems = input<readonly CgNavItem[]>(CG_NAV_ITEMS);
   readonly homeLink = input('/cuidador/hoje');
 }

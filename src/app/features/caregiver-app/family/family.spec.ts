@@ -104,8 +104,12 @@ describe('Família (UX C20)', () => {
       ]);
       expect(switches().every((s) => s.getAttribute('aria-checked') === 'false')).toBe(true);
       expect(box()).toBe('Escolha o que você quer compartilhar.');
-      expect(copyButton()?.disabled).toBe(true);
-      expect(text(q('#family-reason'))).toBe('Escolha pelo menos um item.');
+      // UX F.5: o botão fica sempre habilitado; sem item escolhido, o toque mostra o erro de campo junto do texto.
+      expect(copyButton()?.disabled).toBe(false);
+      expect(q('#family-reason')).toBeNull();
+      await click(copyButton());
+      expect(text(q('#family-reason'))).toBe('Erro: Escolha pelo menos um item para montar o texto.');
+      expect(q('#family-reason svg.icon')).not.toBeNull();
       expect(copyButton()?.getAttribute('aria-describedby')).toBe('family-reason');
       expect(text(q('.cg-hero__desc'))).toBe(
         'Gere um texto com a rotina de Benedito para mandar à sua família. Você escolhe o que entra.',
@@ -128,7 +132,7 @@ describe('Família (UX C20)', () => {
       await click(switches()[1]);
       await click(switches()[2]);
       expect(box()).toBe('Escolha o que você quer compartilhar.');
-      expect(copyButton()?.disabled).toBe(true);
+      expect(copyButton()?.disabled).toBe(false);
     });
 
     it('os compromissos novos da Agenda e o "onde" entram no texto', async () => {
@@ -241,7 +245,7 @@ describe('Família (UX C20)', () => {
       Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
       await click(switches()[0]);
       await click(copyButton());
-      expect(text(q('.family-status'))).toBe('Não foi possível copiar. Segure sobre o texto e escolha Copiar.');
+      expect(text(q('.family-status'))).toBe('Não foi possível copiar. Mantenha o dedo sobre o texto e escolha Copiar.');
       const selection = window.getSelection();
       expect(selection?.rangeCount).toBe(1);
       const range = selection?.getRangeAt(0);
@@ -253,7 +257,7 @@ describe('Família (UX C20)', () => {
       await open('cg_0001');
       await click(switches()[0]);
       await click(copyButton());
-      expect(text(q('.family-status'))).toContain('Segure sobre o texto e escolha Copiar.');
+      expect(text(q('.family-status'))).toContain('Mantenha o dedo sobre o texto e escolha Copiar.');
     });
   });
 

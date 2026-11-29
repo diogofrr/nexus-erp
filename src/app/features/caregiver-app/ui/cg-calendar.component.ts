@@ -28,8 +28,9 @@ import {
   previousMonth,
   summarizeMarks,
 } from '../../../core/rules/calendar-grid';
-import { IconComponent } from '../../../shared/ui/display/icon.component';
+import { IconComponent, IconName } from '../../../shared/ui/display/icon.component';
 import { uniqueId } from '../../../shared/ui/util/ids';
+import { SERVICE_KIND_VIEW } from '../state/service-kind';
 
 /**
  * O tipo de um compromisso no calendário: os tipos do formulário (núcleo, `APPOINTMENT_KINDS`: "Consulta ou compromisso",
@@ -43,8 +44,16 @@ export interface CgCalendarEvent {
   kind: CgCalendarKind;
 }
 
-/** Na ordem da legenda. Cada tipo tem cor e forma (nunca só a cor) e o nome escrito. */
+/** Na ordem da legenda. Cada compromisso tem o seu ícone (o mesmo da lista e do formulário) e o nome escrito. */
 export const CG_CALENDAR_KINDS: readonly CgCalendarKind[] = [...APPOINTMENT_KINDS, 'you'];
+
+/**
+ * O ícone de cada marca (docs/22-rodada-ux.md, G.5): o do compromisso, vindo do mapa único (`state/service-kind.ts`). A
+ * conversa e os encontros do próprio cuidador ("Para você") levam o coração, que nenhum compromisso usa.
+ */
+export function calendarKindIcon(kind: CgCalendarKind): IconName {
+  return kind === 'you' ? 'heart' : SERVICE_KIND_VIEW[kind].icon;
+}
 
 export const CG_CALENDAR_KIND_LABELS: Readonly<Record<CgCalendarKind, string>> = {
   ...APPOINTMENT_KIND_LABELS,
@@ -52,8 +61,8 @@ export const CG_CALENDAR_KIND_LABELS: Readonly<Record<CgCalendarKind, string>> =
 };
 
 /**
- * O rótulo de leitor de tela de um dia: "6 de novembro, sexta-feira, hoje, 2 compromissos: Consulta e Fisioterapia".
- * O nome do tipo vai no rótulo porque a marca colorida sozinha não diz nada a quem não a enxerga.
+ * O rótulo de leitor de tela de um dia: "6 de novembro, sexta-feira, hoje, 2 compromissos: Consulta ou compromisso e
+ * Fisioterapia" (AC-R27-149). O nome vai no rótulo porque o ícone sozinho não diz nada a quem não o enxerga.
  */
 export function calendarDayLabel(date: ISODate, isToday: boolean, kinds: readonly CgCalendarKind[]): string {
   const parts = [dayLabel(date)];
@@ -86,9 +95,9 @@ interface DayView {
 /**
  * Calendário do mês (aplicativo do cuidador, Agenda). Semana de domingo a sábado, mês e ano por extenso, **Mês
  * anterior**, **Próximo mês** e **Hoje** (alvos de 48 px). Cada dia é um botão de 44 px de lado ou mais com o número,
- * uma marca por compromisso (até 3; de 4 em diante, duas marcas e "+2") e, abaixo da grade, a legenda dos tipos que
- * aparecem. A marca tem cor e forma, e o nome do tipo vai no rótulo de leitor de tela. Hoje fica num círculo cheio, o
- * dia escolhido numa caixa de borda grossa.
+ * o ÍCONE de cada compromisso (até 3; de 4 em diante, dois ícones e "+2") e, abaixo da grade, a legenda "Compromissos
+ * deste mês", com o ícone e o nome dos que aparecem. O nome também vai no rótulo de leitor de tela do dia: o ícone
+ * nunca é a única informação. Hoje fica num círculo cheio, o dia escolhido numa caixa de borda grossa.
  *
  * Teclado (grade de datas): setas movem o foco um dia e uma semana, Home e End vão ao domingo e ao sábado da semana,
  * PageUp e PageDown ao mês anterior e ao seguinte, Enter e Espaço escolhem o dia. Um dia de outro mês (esmaecido) leva
@@ -126,19 +135,15 @@ interface DayView {
     .cg-cal__num { display: grid; place-items: center; min-width: 1.75em; height: 1.75em; border-radius: 50%; }
     .cg-cal__day.has-events .cg-cal__num { font-weight: 700; }
     .cg-cal__day.is-today .cg-cal__num { background: var(--cg-acc-solid); color: var(--cg-surface); font-weight: 700; }
-    .cg-cal__marks { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 0.125rem; min-height: 0.625rem; }
+    .cg-cal__marks { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 0.125rem; min-height: 0.75rem; }
     .cg-cal__more { color: var(--cg-text-soft); font-size: calc(0.8125rem * min(var(--cg-zoom, 1), 1.1)); font-weight: var(--fw-semibold); line-height: 1; white-space: nowrap; }
-    .cg-cal__mark { --mark: var(--cg-action); flex: none; box-sizing: border-box; display: inline-block; width: 0.625rem; height: 0.625rem; background: var(--mark); }
-    .cg-cal__mark { border: 2px solid var(--cg-border-control); border-radius: 2px; background: transparent; }
-    .cg-cal__mark[data-kind='appointment'] { border: 0; border-radius: 50%; background: var(--mark); }
-    .cg-cal__mark[data-kind='physiotherapy'] { --mark: var(--cg-ok-icon); border: 0; background: var(--mark); }
-    .cg-cal__mark[data-kind='therapy'] { --mark: var(--cg-soft-icon); border: 0; background: var(--mark); transform: rotate(45deg) scale(0.85); }
-    .cg-cal__mark[data-kind='you'] { --mark: var(--nx-gold-700); border: 0; background: var(--mark); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    .cg-cal__mark { flex: none; width: 0.75rem; height: 0.75rem; color: var(--cg-acc-ink); stroke-width: 2.25; }
     .cg-cal__legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.25rem 0 0; padding: 0.625rem 0.75rem 0.375rem; border-top: 1px solid var(--cg-border-subtle); color: var(--cg-text-soft); font-size: var(--cg-fs-small); list-style: none; }
     .cg-cal__legend li { display: inline-flex; align-items: center; gap: 0.375rem; }
     @container cg-cal (min-width: 28rem) { .cg-cal__title { flex: 1 1 0; min-width: 0; margin: 0; } }
-    @media (min-width: 48rem) { .cg-cal__day { min-height: 3.5rem; } }
-    @media (forced-colors: active) { .cg-cal__mark { forced-color-adjust: none; } .cg-cal__day.is-today .cg-cal__num { border: 2px solid CanvasText; } }
+    .cg-cal__legend .cg-cal__mark { width: 1rem; height: 1rem; }
+    @media (min-width: 48rem) { .cg-cal__day { min-height: 3.5rem; } .cg-cal__mark { width: 1rem; height: 1rem; } }
+    @media (forced-colors: active) { .cg-cal__day.is-today .cg-cal__num { border: 2px solid CanvasText; } }
     @media (prefers-reduced-motion: reduce) { .cg-cal__day, .cg-cal__step, .cg-cal__today { transition: none; } }
   `,
   template: `
@@ -180,7 +185,7 @@ interface DayView {
                   <span class="cg-cal__num">{{ day.cell.day }}</span>
                   <span class="cg-cal__marks" aria-hidden="true">
                     @for (kind of day.shown; track $index) {
-                      <span class="cg-cal__mark" [attr.data-kind]="kind"></span>
+                      <svg class="cg-cal__mark" [appIcon]="iconOf(kind)" [attr.data-kind]="kind"></svg>
                     }
                     @if (day.more > 0) {
                       <span class="cg-cal__more">+{{ day.more }}</span>
@@ -194,9 +199,9 @@ interface DayView {
       </div>
 
       @if (legend().length > 0) {
-        <ul class="cg-cal__legend" aria-label="Tipos de compromisso">
+        <ul class="cg-cal__legend" aria-label="Compromissos deste mês">
           @for (item of legend(); track item.kind) {
-            <li><span class="cg-cal__mark" [attr.data-kind]="item.kind" aria-hidden="true"></span>{{ item.label }}</li>
+            <li><svg class="cg-cal__mark" [appIcon]="iconOf(item.kind)" [attr.data-kind]="item.kind"></svg>{{ item.label }}</li>
           }
         </ul>
       }
@@ -264,6 +269,10 @@ export class CgCalendarComponent {
       label: CG_CALENDAR_KIND_LABELS[kind],
     }));
   });
+
+  protected iconOf(kind: CgCalendarKind): IconName {
+    return calendarKindIcon(kind);
+  }
 
   protected shift(step: -1 | 1): void {
     this.viewMonth.update((month) => (step < 0 ? previousMonth(month) : nextMonth(month)));
