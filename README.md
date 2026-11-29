@@ -68,7 +68,7 @@ O cliente da Nexus, o familiar que cuida de uma pessoa idosa, tem o próprio apl
 | João Batista Carneiro, 68 | Livre | Cuida da esposa, prefere telefone e tem pouca familiaridade digital (a linha do remédio fica maior); não autorizou a família |
 | Rita de Cássia Moura, 50 | Cuida | No piloto; tem um serviço da rede concluído esperando avaliação |
 | Elza Guimarães, 68 | Sustenta | Usa bastante o Cartão Nexus (8 usos) |
-| Lourdes Campos, 64 | Sustenta | Na lista de espera de um grupo lotado; tem uma conversa confirmada no coworking |
+| Nilze Campos, 64 | Sustenta | Na lista de espera de um grupo lotado; tem uma conversa confirmada no coworking |
 | Terezinha Alves, 66 | Essencial | Concluiu o piloto; a linha do tempo mostra a evolução |
 | Marcos Vinícius Leal, 39 | Essencial | Cancelamento agendado ("Manter meu plano"); nunca mandou mensagem (estado vazio) |
 | Sônia Maria Dutra, 55 | Essencial | Retirou a autorização de saúde: sem humor e sem linha do tempo |

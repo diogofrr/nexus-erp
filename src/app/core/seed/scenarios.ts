@@ -460,7 +460,7 @@ export const SCENARIOS: readonly ScenarioDef[] = [
   },
   {
     n: 24,
-    fullName: 'Lourdes Campos',
+    fullName: 'Nilze Campos',
     age: 64,
     plan: 'sustenta',
     psy: 'jessica',

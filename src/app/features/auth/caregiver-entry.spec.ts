@@ -57,7 +57,7 @@ describe('entrada: porta do cuidador (UX C1, AC-CG-17 a 23)', () => {
       expect.stringContaining('João Batista Carneiro'),
       expect.stringContaining('Rita de Cássia Moura'),
       expect.stringContaining('Elza Guimarães'),
-      expect.stringContaining('Lourdes Campos'),
+      expect.stringContaining('Nilze Campos'),
     ]);
     // A equipe: recolhida, e abre com o segundo fator de sempre.
     expect(all('.profile-group')).toHaveLength(0);

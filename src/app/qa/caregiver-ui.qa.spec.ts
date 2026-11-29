@@ -228,7 +228,7 @@ describe('QAC UI: matriz de sessão e rotas', () => {
     const text = fullText(app);
     expect(text).not.toContain('Rita de Cássia');
     expect(text).not.toContain('Elza Guimarães');
-    expect(text).not.toContain('Lourdes Campos');
+    expect(text).not.toContain('Nilze Campos');
     expect(text).not.toMatch(/Zarit|pontos|alerta|faixa|ARBE|risco/i);
     expect(cards().length).toBeGreaterThanOrEqual(0);
   });

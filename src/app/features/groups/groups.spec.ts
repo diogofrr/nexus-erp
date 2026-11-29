@@ -229,7 +229,7 @@ describe('M07 inscrição por plano (F11, AC-M07-01 a 05)', () => {
     // O diálogo diz quem será promovida.
     click(q(app, '[data-enrollment="' + enrollment('cg_0001').id + '"] [data-role="cancel-enrollment"]'));
     await settle(app.fixture);
-    expect(dialog(app).textContent).toContain('Lourdes Campos');
+    expect(dialog(app).textContent).toContain('Nilze Campos');
     expect(dialog(app).textContent).toContain('será promovida');
     click(dialog(app).querySelector('[data-role="confirm"]'));
     await settle(app.fixture);
@@ -578,12 +578,12 @@ describe('M07 detalhe, sigilo e privacidade (SCR-M07-03, AC-M07-07)', () => {
     expect(q(partner, '[data-role="enroll"]')).toBeTruthy();
     TestBed.resetTestingModule();
     const support = await bootApp({ userId: 'u7', url: '/app/grupos/act_0003' });
-    expect(text(support, '[data-role="enrolled"]')).not.toContain('Lourdes Campos');
+    expect(text(support, '[data-role="enrolled"]')).not.toContain('Nilze Campos');
     expect(text(support, '[data-role="enrolled"]')).not.toContain('CUI-0024');
     expect(text(support, '[data-role="enrolled"]')).toContain('4 participantes inscritos');
     TestBed.resetTestingModule();
     const rt = await bootApp({ userId: 'u2', url: '/app/grupos/act_0003' });
-    expect(text(rt, '[data-role="enrolled"]')).toContain('Lourdes Campos');
+    expect(text(rt, '[data-role="enrolled"]')).toContain('Nilze Campos');
     expect(q(rt, '[data-role="enroll"]')).toBeNull();
     click(q(rt, '[data-role="validate-framing"]'));
     await settle(rt.fixture);

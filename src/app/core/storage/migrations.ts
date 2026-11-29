@@ -6,7 +6,7 @@
  */
 
 /** Versão atual do esquema dos dados (também gravada nas exportações JSON). */
-export const SCHEMA_VERSION = '5';
+export const SCHEMA_VERSION = '6';
 
 /** Acesso restrito que uma migração recebe para ler e reescrever coleções. */
 export interface MigrationContext {
@@ -316,8 +316,195 @@ export const MIGRATION_V4_TO_V5: Migration = {
   },
 };
 
+/**
+ * A equipe de psicologia que vale (os 7 integrantes do grupo, decisão do dono em 22/11/2026): os mesmos ids, nomes, CRPs
+ * fictícios e horas de `core/seed/refs.ts` e `build-core.ts`, copiados para a migração não depender da semente.
+ */
+export const V6_PSYCHOLOGY_TEAM: readonly {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  crp: string;
+  weeklyAvailableHours: number;
+  demoDescription: string;
+}[] = [
+  {
+    id: 'psy_0001',
+    userId: 'u3',
+    name: 'Jessica Rosa',
+    email: 'jessica.rosa@exemplo.com.br',
+    crp: 'CRP-04/00102',
+    weeklyAvailableHours: 40,
+    demoDescription: 'Equipe de psicologia: agenda, sessões e Zarit dos seus cuidadores. Agenda muito ocupada.',
+  },
+  {
+    id: 'psy_0002',
+    userId: 'u4',
+    name: 'Isabelle Ramos',
+    email: 'isabelle.ramos@exemplo.com.br',
+    crp: 'CRP-04/00103',
+    weeklyAvailableHours: 40,
+    demoDescription: 'Equipe de psicologia: acompanhamento dos seus cuidadores.',
+  },
+  {
+    id: 'psy_0003',
+    userId: 'u5',
+    name: 'Marina Gomes',
+    email: 'marina.gomes@exemplo.com.br',
+    crp: 'CRP-04/00104',
+    weeklyAvailableHours: 40,
+    demoDescription: 'Equipe de psicologia: ocupação exatamente no limite de 80%.',
+  },
+  {
+    id: 'psy_0004',
+    userId: 'u6',
+    name: 'Gustavo Medeiros',
+    email: 'gustavo.medeiros@exemplo.com.br',
+    crp: 'CRP-04/00105',
+    weeklyAvailableHours: 20,
+    demoDescription: 'Equipe de psicologia, começou há um mês: agenda em formação.',
+  },
+  {
+    id: 'psy_0005',
+    userId: 'u13',
+    name: 'João Eduardo',
+    email: 'joao.eduardo@exemplo.com.br',
+    crp: 'CRP-04/00106',
+    weeklyAvailableHours: 20,
+    demoDescription: 'Equipe de psicologia, começou nesta semana: agenda aberta, ainda sem cuidadores.',
+  },
+  {
+    id: 'psy_0006',
+    userId: 'u14',
+    name: 'Maria José',
+    email: 'maria.jose@exemplo.com.br',
+    crp: 'CRP-04/00107',
+    weeklyAvailableHours: 20,
+    demoDescription: 'Equipe de psicologia, começou nesta semana: agenda aberta, ainda sem cuidadores.',
+  },
+  {
+    id: 'psy_0007',
+    userId: 'u15',
+    name: 'Luzia Luzdalma',
+    email: 'luzia.luzdalma@exemplo.com.br',
+    crp: 'CRP-04/00108',
+    weeklyAvailableHours: 20,
+    demoDescription: 'Equipe de psicologia, começou nesta semana: agenda aberta, ainda sem cuidadores.',
+  },
+];
+
+/** A pessoa de exemplo que mudou de nome na semente (pedido do dono em 29/11/2026). */
+export const V6_RENAMED_CAREGIVER = {
+  id: 'cg_0024',
+  from: 'Lourdes Campos',
+  to: 'Nilze Campos',
+  email: 'nilze.campos@exemplo.com.br',
+} as const;
+
+/** A linha com os campos trocados; a própria linha quando nada muda (para a migração só reescrever o que mudou). */
+function withFields(row: Row, fields: Row): Row {
+  return Object.keys(fields).every((key) => row[key] === fields[key]) ? row : { ...row, ...fields };
+}
+
+/**
+ * v5 para v6: os dados guardados no navegador ANTES de 22/11/2026 ainda traziam a equipe de psicologia antiga (4 nomes
+ * inventados, com "Dr." e "Dra."), porque a semente só roda na primeira visita. Quem já tinha aberto o aplicativo via os
+ * nomes antigos ao marcar conversa. Esta migração deixa `psychologists` e `users` com os 7 integrantes do grupo:
+ *
+ * 1. `psychologists`: os 4 cadastros de antes (mesmos ids, agendas e cuidadores) recebem o nome e o CRP fictício certos;
+ *    os 3 que faltam entram com CRP ativo e 20 horas por semana (a agenda recorrente abre os horários deles).
+ * 2. `users`: o mesmo para os usuários da equipe (nome, e-mail de exemplo e frase da tela de entrada); os 3 que faltam
+ *    entram com o perfil de psicologia.
+ *
+ * 3. `caregivers`: a pessoa de exemplo `cg_0024` passa a se chamar Nilze Campos (pedido do dono em 29/11/2026), com o
+ *    e-mail de exemplo junto. Só troca quando o nome guardado ainda é o da semente antiga ("Lourdes Campos").
+ *
+ * Coleção ausente ou vazia fica como está (a semente cuida da primeira visita). Pode rodar duas vezes sem mudar o resultado
+ * e não apaga nada: sessões, horários, encontros e cuidadores continuam ligados aos mesmos ids.
+ */
+export const MIGRATION_V5_TO_V6: Migration = {
+  from: '5',
+  to: '6',
+  description: 'Equipe de psicologia com os 7 integrantes do grupo nos dados já guardados.',
+  run(ctx) {
+    const psychologists = rows(ctx, 'psychologists');
+    if (psychologists && psychologists.length > 0) {
+      const template = psychologists[psychologists.length - 1];
+      const known = new Set(psychologists.map((p) => String(p['id'])));
+      const next = psychologists.map((p) => {
+        const member = V6_PSYCHOLOGY_TEAM.find((m) => m.id === p['id']);
+        return member ? withFields(p, { userId: member.userId, displayName: member.name, crp: member.crp }) : p;
+      });
+      V6_PSYCHOLOGY_TEAM.filter((m) => !known.has(m.id)).forEach((m) =>
+        next.push({
+          id: m.id,
+          createdAt: template['createdAt'],
+          updatedAt: template['updatedAt'] ?? template['createdAt'],
+          userId: m.userId,
+          displayName: m.name,
+          crp: m.crp,
+          crpStatus: 'active',
+          isTechnicalLead: false,
+          weeklyAvailableHours: m.weeklyAvailableHours,
+        }),
+      );
+      if (!sameRows(psychologists, next)) {
+        ctx.write('psychologists', next);
+      }
+    }
+
+    const users = rows(ctx, 'users');
+    if (users && users.length > 0) {
+      const template = users.find((u) => u['role'] === 'psychologist') ?? users[users.length - 1];
+      const known = new Set(users.map((u) => String(u['id'])));
+      const next = users.map((u) => {
+        const member = V6_PSYCHOLOGY_TEAM.find((m) => m.userId === u['id']);
+        return member && u['role'] === 'psychologist'
+          ? withFields(u, { displayName: member.name, email: member.email, psychologistId: member.id, demoDescription: member.demoDescription })
+          : u;
+      });
+      V6_PSYCHOLOGY_TEAM.filter((m) => !known.has(m.userId)).forEach((m) =>
+        next.push({
+          id: m.userId,
+          createdAt: template['createdAt'],
+          updatedAt: template['updatedAt'] ?? template['createdAt'],
+          displayName: m.name,
+          email: m.email,
+          role: 'psychologist',
+          active: true,
+          requiresTwoFactor: template['role'] === 'psychologist' ? template['requiresTwoFactor'] === true : true,
+          demoDescription: m.demoDescription,
+          psychologistId: m.id,
+        }),
+      );
+      if (!sameRows(users, next)) {
+        ctx.write('users', next);
+      }
+    }
+
+    const caregivers = rows(ctx, 'caregivers');
+    if (caregivers) {
+      const next = caregivers.map((c) =>
+        c['id'] === V6_RENAMED_CAREGIVER.id && c['fullName'] === V6_RENAMED_CAREGIVER.from
+          ? { ...c, fullName: V6_RENAMED_CAREGIVER.to, email: V6_RENAMED_CAREGIVER.email }
+          : c,
+      );
+      if (!sameRows(caregivers, next)) {
+        ctx.write('caregivers', next);
+      }
+    }
+  },
+};
+
 /** Cadeia de migrações. */
-export const MIGRATIONS: readonly Migration[] = [MIGRATION_V1_TO_V2, MIGRATION_V2_TO_V3, MIGRATION_V3_TO_V4, MIGRATION_V4_TO_V5];
+export const MIGRATIONS: readonly Migration[] = [
+  MIGRATION_V1_TO_V2,
+  MIGRATION_V2_TO_V3,
+  MIGRATION_V3_TO_V4,
+  MIGRATION_V4_TO_V5,
+  MIGRATION_V5_TO_V6,
+];
 
 export type MigrationPlan =
   | { kind: 'none' }
