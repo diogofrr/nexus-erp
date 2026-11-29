@@ -1,1 +1,0 @@
-var o=[{path:``,loadComponent:()=>import(`./chunk-CZaCPy0b.js`).then(t=>t.PrivacyPage),data:{title:`Privacidade e meus dados`}}];export{o as ROUTES};

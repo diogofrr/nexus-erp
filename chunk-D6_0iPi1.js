@@ -1,0 +1,1 @@
+var o=[{path:``,loadComponent:()=>import(`./chunk-D1kzg1_R.js`).then(t=>t.ContentPage),data:{title:`Conteúdos`}}];export{o as ROUTES};
